@@ -7,7 +7,8 @@ export const ROUTES = {
     profile: 'profil',
     userMatches: 'moje-zapasy',
     match: 'zapas/:id',
-    privacyPolicy: 'zasady-ochrany-osobnych-udajov',
+    invitation: 'pozvanka/:id',
+    privacyPolicy: 'ochrana-osobnych-udajov',
     mcp: 'mcp',
   },
 };

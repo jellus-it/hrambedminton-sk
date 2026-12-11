@@ -89,6 +89,13 @@ export class EmailNotificationsConstruct extends Construct {
     });
 
     props.table.grantReadData(this.emailNotificationsLambda);
+    // Stores the hash of the accept token on invite items. Only UpdateItem, and only on the table itself.
+    this.emailNotificationsLambda.addToRolePolicy(
+      new iam.PolicyStatement({
+        actions: ['dynamodb:UpdateItem'],
+        resources: [props.table.tableArn],
+      })
+    );
     props.email.grantSendEmail(this.emailNotificationsLambda);
 
     // Events that still fail after the retries are kept here, so they can be inspected and resent

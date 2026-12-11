@@ -10,7 +10,10 @@ type Player @aws_api_key @aws_cognito_user_pools {
   role: String!
   status: String!
   team: String
-  joinedAt: AWSDateTime!
+  "When the player joined. Null for invited players who have not accepted the invitation yet."
+  joinedAt: AWSDateTime
+  "When the player was invited. Null for players who were not invited."
+  invitedAt: AWSDateTime
 }
 
 type Event @aws_api_key @aws_cognito_user_pools {
@@ -25,7 +28,12 @@ type Event @aws_api_key @aws_cognito_user_pools {
   startsAt: AWSDateTime!
   "Length of the match in minutes. Null for matches created before the duration was added, and for guest events."
   duration: Int
-  maxPlayers: Int!
+  "Maximum number of players. Null when the event has no limit."
+  maxPlayers: Int
+  "Whether guests (people without an account) can join the event."
+  areGuestsAllowed: Boolean!
+  "Whether registered users can join the event without an invitation."
+  areUsersAllowed: Boolean!
   place: String!
   court: String!
   ownerId: ID!
@@ -94,9 +102,33 @@ input CreateEventInput {
   timeZone: String
   "Length of the match in minutes, 15 to 480."
   duration: Int!
-  maxPlayers: Int!
+  "Maximum number of players, 2 to 32. Leave out for no limit."
+  maxPlayers: Int
+  "Whether guests (people without an account) can join the event. Defaults to false."
+  areGuestsAllowed: Boolean
+  "Whether registered users can join the event without an invitation. Defaults to false."
+  areUsersAllowed: Boolean
   place: String!
   court: String!
+  """
+  Email addresses of people to invite, at most 31. Each one gets an invitation email and is listed in players
+  with role invited and status pending. Duplicates and the owner's own address are ignored.
+  """
+  invitedEmails: [AWSEmail!]
+}
+
+input AcceptInvitationInput {
+  "Public event ID, as in the invitation link."
+  eventId: ID!
+  "Token from the invitation link."
+  token: String!
+}
+
+input DeclineInvitationInput {
+  "Public event ID, as in the invitation link."
+  eventId: ID!
+  "Token from the invitation link."
+  token: String!
 }
 
 input AddGuestPlayerInput {
@@ -127,8 +159,21 @@ type Query {
 }
 
 type Mutation {
-  "Creates an event owned by the signed-in user, who joins it as the first confirmed player."
+  """
+  Creates an event owned by the signed-in user, who joins it as the first confirmed player, and invites the
+  people from invitedEmails.
+  """
   createEvent(input: CreateEventInput!): Event! @aws_cognito_user_pools
+  """
+  Accepts an invitation with the token from the invitation email, no sign-in needed. The invited person becomes
+  a confirmed player. Works until the match starts, also after declining. Fails when the match is full.
+  """
+  acceptInvitation(input: AcceptInvitationInput!): Player! @aws_api_key @aws_cognito_user_pools
+  """
+  Declines an invitation with the token from the invitation email, no sign-in needed. Works until the match
+  starts, also after accepting.
+  """
+  declineInvitation(input: DeclineInvitationInput!): Player! @aws_api_key @aws_cognito_user_pools
   createGuestEvent(input: CreateGuestEventInput!): Event! @aws_api_key
   addGuestPlayer(input: AddGuestPlayerInput!): AddGuestPlayerResponse! @aws_api_key
 }

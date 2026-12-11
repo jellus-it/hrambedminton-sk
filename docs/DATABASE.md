@@ -11,9 +11,10 @@
 | PK | SK | GSI1PK | GSI1SK | GSI2PK | GSI2SK | team | Attributes |
 | -- | -- | ------ | ------ | ------ | ------ | ---- | ---------- |
 | user#<user ID> | user#<user ID> | type#user | createdAt#<createdAt> | - | - | - | id, email, name, createdAt |
-| event#<event ID> | event#<event ID> | type#event | startsAt#<startsAt>#<event ID> | owner#<user ID> | startsAt#<startsAt> | - | name, description, place, date, time, timeZone, startsAt |
+| event#<event ID> | event#<event ID> | type#event | startsAt#<startsAt>#<event ID> | owner#<user ID> | startsAt#<startsAt> | - | name, description, place, date, time, timeZone, startsAt, maxPlayers?, areGuestsAllowed, areUsersAllowed |
 | event#<event ID> | user#<user ID> | type#eventPlayer | joinedAt#<joinedAt> | user#<user ID> | owner#event#<startsAt>#<event ID> or joined#event#<startsAt>#<event ID> | A | role, status, joinedAt |
 | event#<event ID> | guest#<guest ID> | type#eventPlayer | joinedAt#<joinedAt> | email#<email> | event#<startsAt>#<event ID> | B | role, status, joinedAt |
+| event#<event ID> | invite#<email> | type#eventPlayer | invitedAt#<invitedAt> | email#<email> | event#<startsAt>#<event ID> | - | email, role, status, invitedAt, invitedBy, acceptTokenHash, acceptTokenCreatedAt, respondedAt?, joinedAt? |
 | user#<user ID> | event#<event ID> | - | - | - | - | - | role, status |
 
 ### Indexes
@@ -21,7 +22,7 @@
 * `GSI1` - all items of one entity type, sorted by date. Used for listing (the `events` query, admin).
   * `type#user` sorted by `createdAt#<createdAt>`
   * `type#event` sorted by `startsAt#<startsAt>#<event ID>` (unique, used as the cursor of the `events` query)
-  * `type#eventPlayer` sorted by `joinedAt#<joinedAt>`
+  * `type#eventPlayer` sorted by `joinedAt#<joinedAt>`, invitations by `invitedAt#<invitedAt>`
   
   Each type is one partition, which is fine for now; split it by month (`type#event#2026-01`) if it ever gets too hot.
 * `GSI2` - relations, sorted by start:
@@ -29,7 +30,7 @@
   * `user#<id>` - EventPlayer items of a registered user. The sort key starts with the relation:
     `owner#event#<startsAt>#<event ID>` for events the user created, `joined#event#<startsAt>#<event ID>` for
     events they joined. Used by `me { events(filter: OWNED | JOINED) }`, one exact range query per filter.
-  * `email#<email>` - EventPlayer items of a guest
+  * `email#<email>` - EventPlayer items of a guest, and invitations sent to that address
 
 ### Detailed Item Examples
 
@@ -70,6 +71,8 @@ Event Item:
   "timeZone": "Europe/Bratislava",
   "startsAt": "2026-01-15T17:00:00.000Z",
   "maxPlayers": 4,
+  "areGuestsAllowed": false,
+  "areUsersAllowed": true,
   "court": "1",
   "ownerId": "550e8400-e29b-41d4-a716-446655440000",
   "createdAt": "2026-01-04T10:00:00Z"
@@ -117,6 +120,56 @@ EventPlayer (guest player) Item:
   "email": "guest@example.com"
 }
 ```
+
+EventPlayer (invitation) Item:
+
+```json
+{
+  "PK": "event#a1b2c3d4-e5f6-7890-abcd-ef1234567890",
+  "SK": "invite#friend@example.com",
+  "GSI1PK": "type#eventPlayer",
+  "GSI1SK": "invitedAt#2026-01-04T10:00:00.000Z",
+  "GSI2PK": "email#friend@example.com",
+  "GSI2SK": "event#2026-01-15T17:00:00.000Z#a1b2c3d4-e5f6-7890-abcd-ef1234567890",
+  "Type": "EventPlayer",
+  "role": "invited",
+  "status": "pending",
+  "invitedAt": "2026-01-04T10:00:00.000Z",
+  "invitedBy": "550e8400-e29b-41d4-a716-446655440000",
+  "email": "friend@example.com",
+  "acceptTokenHash": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08",
+  "acceptTokenCreatedAt": "2026-01-04T10:00:02.000Z"
+}
+```
+
+Invitations are created by `createEvent` from `invitedEmails`, one per address (lowercased, without duplicates and
+without the owner's address). They have no name, user ID or team until the invitation is accepted. Like every new
+EventPlayer item, each one triggers an invitation email (DynamoDB stream → EventBridge Pipe → event bus → Lambda).
+
+#### Accept token
+
+The email Lambda generates a random 256-bit token (`src/invitations/acceptToken.ts`) for each pending invitation,
+stores only its SHA-256 hash as `acceptTokenHash` and puts the token itself into the "Prijať pozvánku" and "Odmietnuť pozvánku" links in the
+email: `<webapp>/sk/pozvanka/<public event ID>#action=accept&token=<token>` (or `action=decline`). The token is in the URL fragment, so it is not sent to
+the server or written to access logs. The plain token is never stored, so it cannot be read from the table, the
+stream, the event bus or the dead-letter queue.
+
+* A new token replaces the previous one, so after a resent email only the newest link works.
+* No token is created when the invitation is no longer pending.
+* `acceptInvitation` and `declineInvitation` (Lambda resolver `src/invitationResponse.ts`, because AppSync JS
+  resolvers cannot hash) query the event partition, find the invite whose `acceptTokenHash` matches the hash of the
+  token (`isAcceptTokenValid`) and update it:
+  * accept: `status = confirmed`, `joinedAt` and `respondedAt` set to now. Rejected when `maxPlayers` is set and
+    that many players are already confirmed.
+  * decline: `status = declined`, `respondedAt` set to now, `joinedAt` removed.
+* The token works until the match starts, also to change the answer. Answering with the current status changes
+  nothing. The token is not removed after use.
+
+### Event options
+
+* `maxPlayers` - optional, missing when the event has no player limit. Invitations do not count toward it.
+* `areGuestsAllowed` - guests (people without an account) can join the event. Missing means `false`.
+* `areUsersAllowed` - registered users can join the event without an invitation. Missing means `false`.
 
 ### Event date and time
 

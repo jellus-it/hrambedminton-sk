@@ -1,8 +1,11 @@
 import { Link } from 'react-router';
 import { useTranslation } from 'react-i18next';
+import { ROUTES } from '../constants';
 
 export default function Footer() {
-  const { t } = useTranslation('', { keyPrefix: 'components.footer' });
+  const { i18n, t } = useTranslation('', { keyPrefix: 'components.footer' });
+  const routePrefix = `/${t('prefix', { keyPrefix: 'routes' })}`;
+  const routes = ROUTES[i18n.language as keyof typeof ROUTES];
 
   return (
     <footer className="dark:bg-gray-900">
@@ -29,7 +32,7 @@ export default function Footer() {
                 <li className="mb-4">
                   <Link
                     className="nav-link text-light"
-                    to={`${t('prefix', { keyPrefix: 'routes' })}${t('home', { keyPrefix: 'routes' })}`}
+                    to={`${routePrefix}${routes.home}`}
                     data-tracking-id="footer_link_home_click"
                   >
                     {t('home')}
@@ -38,7 +41,7 @@ export default function Footer() {
                 <li className="mb-4">
                   <Link
                     className="nav-link text-light"
-                    to={`${t('prefix', { keyPrefix: 'routes' })}${t('signUp', { keyPrefix: 'routes' })}`}
+                    to={`${routePrefix}${routes.signUp}`}
                     data-tracking-id="footer_link_register_click"
                   >
                     {t('register')}
@@ -47,7 +50,7 @@ export default function Footer() {
                 <li className="mb-4">
                   <Link
                     className="nav-link text-light"
-                    to={`${t('prefix', { keyPrefix: 'routes' })}${t('mcp', { keyPrefix: 'routes' })}`}
+                    to={`${routePrefix}${routes.mcp}`}
                     data-tracking-id="footer_link_mcp_click"
                   >
                     {t('mcp')}
@@ -56,7 +59,7 @@ export default function Footer() {
                 <li className="mb-4">
                   <Link
                     className="nav-link text-light"
-                    to={`${t('prefix', { keyPrefix: 'routes' })}${t('privacyPolicy', { keyPrefix: 'routes' })}`}
+                    to={`${routePrefix}${routes.privacyPolicy}`}
                     data-tracking-id="footer_link_privacypolicy_click"
                   >
                     {t('privacyPolicy')}

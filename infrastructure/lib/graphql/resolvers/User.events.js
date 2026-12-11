@@ -109,7 +109,11 @@ export function response(ctx) {
           time: item.time,
           timeZone: item.timeZone,
           startsAt: item.startsAt,
-          maxPlayers: item.maxPlayers,
+          // Missing for events without a limit
+          maxPlayers: item.maxPlayers === undefined ? null : item.maxPlayers,
+          // Missing for events created before these fields were added
+          areGuestsAllowed: item.areGuestsAllowed === true,
+          areUsersAllowed: item.areUsersAllowed === true,
           place: item.place,
           court: item.court,
           ownerId: item.ownerId,

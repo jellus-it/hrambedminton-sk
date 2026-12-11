@@ -82,6 +82,15 @@ export default function menu() {
           <ul className="hidden sm:flex gap-4">
             <li>
               <RouterLink
+                to={`${routePrefix}${routes.userMatches}`}
+                className={`${linkClassName} text-foreground`}
+                data-tracking-id="desktop_menu_user_matches_click"
+              >
+                {t('userMatches')}
+              </RouterLink>
+            </li>
+            <li>
+              <RouterLink
                 to={`${routePrefix}${routes.profile}`}
                 className={`${linkClassName} text-foreground`}
                 data-tracking-id="desktop_menu_profile_click"

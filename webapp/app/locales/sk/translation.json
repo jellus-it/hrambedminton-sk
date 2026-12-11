@@ -17,6 +17,7 @@
       "signIn": "Prihlásiť sa",
       "signUp": "Registrovať sa",
       "signOut": "Odhlásiť sa",
+      "userMatches": "Moje zápasy",
       "profile": "Profil",
       "activities": "Aktivity",
       "subscription": "Predplatné",
@@ -227,10 +228,10 @@
   },
   "privacyPolicy": {
     "title": "Ochrana osobných údajov",
-    "subtitle": "Ak ste návštevníkom webovej stránky Zdielaj.si alebo zákazníkom služby Zdielaj.si, potom sa na vaše používanie tejto webovej stránky alebo služby vzťahujú \"zásady ochrany osobných údajov\".",
+    "subtitle": "Ak ste návštevníkom webovej stránky HramBedminton.sk alebo zákazníkom služby HramBedminton.sk, potom sa na vaše používanie tejto webovej stránky alebo služby vzťahujú \"zásady ochrany osobných údajov\".",
     "firstSection": {
       "title": "Aký typ informácií zhromažďujeme?",
-      "paragraph1": "Na poskytovanie služieb Zdielaj.si potrebujeme spracovávať informácie o vás. Typy informácií, ktoré zhromažďujeme, závisia od toho, ako používate naše služby."
+      "paragraph1": "Na poskytovanie služieb HramBedminton.sk potrebujeme spracovávať informácie o vás. Typy informácií, ktoré zhromažďujeme, závisia od toho, ako používate naše služby."
     },
     "secondSection": {
       "title": "Ako tieto informácie používame?",
@@ -256,8 +257,8 @@
       "paragraph1": "Tieto zásady môžeme čas od času aktualizovať. Kde je to možné, budeme vás informovať o zmenách alebo vás pravidelne upozorňovať na preskúmanie týchto zásad prostredníctvom e-mailu."
     },
     "seventhSection": {
-      "title": "Ako kontaktovať Zdielaj.si s otázkami?",
-      "paragraph1": "Môžete nás kontaktovať zaslaním e-mailu na <mailto>info@zdielaj.si</mailto>."
+      "title": "Ako kontaktovať HramBedminton.sk s otázkami?",
+      "paragraph1": "Môžete nás kontaktovať zaslaním e-mailu na <mailto>matej@jellus.it</mailto>."
     }
   },
   "subscription": {

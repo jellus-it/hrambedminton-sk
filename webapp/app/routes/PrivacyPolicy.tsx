@@ -81,7 +81,7 @@ const PrivacyPolicy: FunctionComponent = () => {
       <p>
         <Trans
           i18nKey="privacyPolicy.seventhSection.paragraph1"
-          components={{ mailto: <a href="mailto:matej.jellus@gmail.com" /> }}
+          components={{ mailto: <a href="mailto:matej@jellus.it" /> }}
         />
       </p>
     </div>

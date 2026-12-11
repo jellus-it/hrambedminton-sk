@@ -26,12 +26,14 @@ export function response(ctx) {
   const players = items.filter((item) => item.Type === 'EventPlayer');
 
   return players.map((item) => ({
-    id: item.guestId || item.userId || '',
-    name: item.name || '',
+    // Invited people have no user or guest ID until they accept, so their email identifies them
+    id: item.guestId || item.userId || item.email || '',
+    name: item.name || item.email || '',
     email: item.email || '',
     role: item.role || '',
     status: item.status || '',
     team: item.team || null,
-    joinedAt: item.joinedAt || '',
+    joinedAt: item.joinedAt || null,
+    invitedAt: item.invitedAt || null,
   }));
 }

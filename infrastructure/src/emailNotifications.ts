@@ -1,10 +1,16 @@
 import { EventBridgeHandler, Context, DynamoDBRecord } from 'aws-lambda';
-import { DynamoDBClient, GetItemCommand } from '@aws-sdk/client-dynamodb';
+import {
+  ConditionalCheckFailedException,
+  DynamoDBClient,
+  GetItemCommand,
+  UpdateItemCommand,
+} from '@aws-sdk/client-dynamodb';
 import { AttributeValue } from '@aws-sdk/client-dynamodb';
 import { unmarshall } from '@aws-sdk/util-dynamodb';
 import { Logger } from '@aws-lambda-powertools/logger';
 import { sendEmail } from './emails/sendEmail';
 import { matchInvitation } from './emails/templates/matchInvitation';
+import { generateAcceptToken, hashAcceptToken } from './invitations/acceptToken';
 
 const dynamoClient = new DynamoDBClient({});
 const logger = new Logger();
@@ -14,7 +20,41 @@ const FROM_ADDRESS = process.env.FROM_ADDRESS;
 const WEBAPP_URL = process.env.WEBAPP_URL;
 
 // Guest events and matches created before the duration field have no duration
-const DEFAULT_DURATION_MINUTES = 120;
+const DEFAULT_DURATION_MINUTES = 60;
+
+/**
+ * Creates a new accept token for a pending invitation and stores only its hash on the invite item, replacing the
+ * previous one. So when the email is sent again (a retry), only the link in the newest email works.
+ * Returns null when the invitation is no longer pending (accepted, declined or deleted).
+ */
+const createAcceptToken = async (pk: string, sk: string): Promise<string | null> => {
+  const token = generateAcceptToken();
+
+  try {
+    await dynamoClient.send(
+      new UpdateItemCommand({
+        TableName: TABLE_NAME,
+        Key: { PK: { S: pk }, SK: { S: sk } },
+        UpdateExpression: 'SET acceptTokenHash = :hash, acceptTokenCreatedAt = :now',
+        ConditionExpression: 'attribute_exists(PK) AND #role = :invited AND #status = :pending',
+        ExpressionAttributeNames: { '#role': 'role', '#status': 'status' },
+        ExpressionAttributeValues: {
+          ':hash': { S: hashAcceptToken(token) },
+          ':now': { S: new Date().toISOString() },
+          ':invited': { S: 'invited' },
+          ':pending': { S: 'pending' },
+        },
+      })
+    );
+  } catch (error) {
+    if (error instanceof ConditionalCheckFailedException) {
+      return null;
+    }
+    throw error;
+  }
+
+  return token;
+};
 
 /**
  * Sends emails for events on the event bus. PlayerAddedToEvent is a new EventPlayer item in DynamoDB,
@@ -58,9 +98,29 @@ export const handler: EventBridgeHandler<string, DynamoDBRecord, void> = async (
   const match = unmarshall(response.Item);
   // Same public ID the webapp uses in the match page URL
   const publicId = Buffer.from(`event-${match.id}`).toString('base64');
+  const isInvited = player.role === 'invited';
+  let acceptUrl: string | undefined;
+  let declineUrl: string | undefined;
+
+  if (isInvited) {
+    const token = await createAcceptToken(player.PK, player.SK);
+
+    if (token === null) {
+      logger.info('Invitation is no longer pending, skipping', { match: { id: match.id } });
+      return;
+    }
+
+    // The token is in the fragment, so browsers do not send it to the server and it stays out of access logs
+    // The same token authorizes accepting or declining, the action in the hash says which one
+    const invitationUrl = `${WEBAPP_URL}/sk/pozvanka/${encodeURIComponent(publicId)}`;
+    acceptUrl = `${invitationUrl}#action=accept&token=${token}`;
+    declineUrl = `${invitationUrl}#action=decline&token=${token}`;
+  }
 
   const email = matchInvitation({
-    playerName: player.name,
+    // Invited people have no name until they accept the invitation
+    playerName: typeof player.name === 'string' ? player.name : '',
+    isInvited,
     match: {
       id: match.id,
       name: match.name,
@@ -72,6 +132,8 @@ export const handler: EventBridgeHandler<string, DynamoDBRecord, void> = async (
       duration: match.duration || DEFAULT_DURATION_MINUTES,
     },
     matchUrl: `${WEBAPP_URL}/sk/zapas/${encodeURIComponent(publicId)}`,
+    acceptUrl,
+    declineUrl,
   });
 
   await sendEmail(FROM_ADDRESS, player.email, email);

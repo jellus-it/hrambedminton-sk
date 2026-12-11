@@ -19,7 +19,10 @@ interface Event {
   timeZone: string;
   startsAt: string;
   duration: number | null;
-  maxPlayers: number;
+  // Null when the event has no player limit
+  maxPlayers: number | null;
+  areGuestsAllowed: boolean;
+  areUsersAllowed: boolean;
 }
 
 interface EventPlayer {
@@ -28,7 +31,9 @@ interface EventPlayer {
   role: string;
   status: string;
   team: string;
-  joinedAt: string;
+  // Null for invited players who have not accepted yet
+  joinedAt: string | null;
+  invitedAt: string | null;
 }
 
 interface User {
