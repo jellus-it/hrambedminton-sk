@@ -29,7 +29,7 @@ export interface EventSummaryNode {
   startsAt: string;
   place: string;
   court: string;
-  maxPlayers: number;
+  maxPlayers: number | null;
   players: { id: string }[];
 }
 

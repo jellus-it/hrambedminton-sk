@@ -17,6 +17,12 @@ const CREATE_EVENT_MUTATION = `
       place
       court
       maxPlayers
+      areGuestsAllowed
+      areUsersAllowed
+      players {
+        email
+        role
+      }
     }
   }
 `;
@@ -34,7 +40,10 @@ interface CreateEventResult {
     duration: number;
     place: string;
     court: string;
-    maxPlayers: number;
+    maxPlayers: number | null;
+    areGuestsAllowed: boolean;
+    areUsersAllowed: boolean;
+    players: { email: string; role: string }[];
   };
 }
 
@@ -45,8 +54,9 @@ export function registerCreateEventTool(server: McpServer, config: GraphQLConfig
       title: 'Create event',
       description:
         'Create a new badminton event (singles or doubles) owned by the signed-in user, who joins it as the first ' +
-        'confirmed player. Date and time are the local wall-clock time at the venue, in the venue time zone, and ' +
-        'must be in the future. Returns the event ID and the path of the event page in the webapp.',
+        'confirmed player, and invites people by email (each gets an invitation email). Date and time are the ' +
+        'local wall-clock time at the venue, in the venue time zone, and must be in the future. Returns the event ' +
+        'ID and the path of the event page in the webapp.',
       inputSchema: {
         eventType: z.enum(['SINGLES', 'DOUBLES']).describe('SINGLES (1v1) or DOUBLES (2v2)'),
         name: z.string().min(1).max(100).describe('Event name'),
@@ -63,7 +73,26 @@ export function registerCreateEventTool(server: McpServer, config: GraphQLConfig
         duration: z.number().int().min(15).max(480).describe('Length of the event in minutes (15-480)'),
         place: z.string().min(1).max(128).describe('Venue / place name'),
         court: z.string().min(1).max(64).describe('Court name or number'),
-        maxPlayers: z.number().int().min(2).max(32).describe('Maximum number of players (2-32)'),
+        maxPlayers: z
+          .number()
+          .int()
+          .min(2)
+          .max(32)
+          .optional()
+          .describe('Maximum number of players (2-32). Leave out for no limit'),
+        areGuestsAllowed: z
+          .boolean()
+          .optional()
+          .describe('Whether guests (people without an account) can join. Defaults to false'),
+        areUsersAllowed: z
+          .boolean()
+          .optional()
+          .describe('Whether registered users can join without an invitation. Defaults to false'),
+        invitedEmails: z
+          .array(z.email())
+          .max(31)
+          .optional()
+          .describe('Email addresses of people to invite (at most 31). Each one gets an invitation email'),
       },
       annotations: {
         readOnlyHint: false,
@@ -88,6 +117,9 @@ export function registerCreateEventTool(server: McpServer, config: GraphQLConfig
           place: event.place,
           court: event.court,
           maxPlayers: event.maxPlayers,
+          areGuestsAllowed: event.areGuestsAllowed,
+          areUsersAllowed: event.areUsersAllowed,
+          invitedEmails: event.players.filter((player) => player.role === 'invited').map((player) => player.email),
         };
 
         return {

@@ -12,7 +12,8 @@
         "GitHubProviderArn": "arn:aws:iam::793033584233:oidc-provider/token.actions.githubusercontent.com"
       },
       "email": {
-        "fromAddress": "matej@jellus.it"
+        "fromAddress": "noreply@jellus.dev",
+        "domainName": "jellus.dev"
       },
       "webappUrl": "d2mf8w1ll36csd.cloudfront.net"
     },
@@ -34,5 +35,13 @@
   "hosted-zone:account=139397500068:domainName=hrambedminton.sk:region=us-east-1": {
     "Id": "/hostedzone/Z0258974SVRGD0WKSA12",
     "Name": "hrambedminton.sk."
+  },
+  "hosted-zone:account=139397500068:domainName=hrambedminton.sk:region=eu-central-1": {
+    "Id": "/hostedzone/Z0258974SVRGD0WKSA12",
+    "Name": "hrambedminton.sk."
+  },
+  "hosted-zone:account=793033584233:domainName=jellus.dev:region=eu-central-1": {
+    "Id": "/hostedzone/Z0069543371YMHTZ9KHZ7",
+    "Name": "jellus.dev."
   }
 }

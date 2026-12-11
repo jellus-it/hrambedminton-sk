@@ -9,6 +9,7 @@ import { SlackNotificationsConstruct } from '../constructs/SlackNotificationsCon
 import { McpConstruct } from '../constructs/McpConstruct';
 import { EmailConfig, EmailConstruct } from '../constructs/EmailConstruct';
 import { EmailNotificationsConstruct } from '../constructs/EmailNotificationsConstruct';
+import { InvitationsConstruct } from '../constructs/InvitationsConstruct';
 
 export interface HBBackendProps extends StackProps {
   stage?: string;
@@ -36,6 +37,11 @@ export class HBBackend extends Stack {
 
     const api = new ApiConstruct(this, 'HBApiConstruct', {
       userPool: auth.userPool,
+      table: database.table,
+    });
+
+    new InvitationsConstruct(this, 'HBInvitationsConstruct', {
+      api: api.api,
       table: database.table,
     });
 

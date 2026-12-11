@@ -1,6 +1,7 @@
 import type { Route } from './+types/Home';
 import { useTranslation } from 'react-i18next';
 import { Separator } from '@heroui/react';
+import useAuth from '../hooks/useAuth';
 import NewMatchForm from './home/NewMatchForm';
 
 export function meta({ location }: Route.MetaArgs) {
@@ -21,6 +22,9 @@ export function links() {
 
 export default function Home() {
   const { t } = useTranslation('', { keyPrefix: 'home' });
+  const { user } = useAuth();
+
+  console.log('user', user);
 
   return (
     <div>
@@ -33,7 +37,7 @@ export default function Home() {
 
       <div className="grid place-items-center">
         <div className="w-full lg:w-3/4 xl:w-2/3 p-4 mt-5">
-          <NewMatchForm />
+          <NewMatchForm user={user} />
         </div>
 
         <Separator className="w-full mt-5" />

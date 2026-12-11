@@ -165,6 +165,8 @@ export function response(ctx) {
     timeZone,
     startsAt,
     maxPlayers: input.maxPlayers,
+    areGuestsAllowed: false,
+    areUsersAllowed: false,
     place: input.place,
     court: input.court,
     ownerId: guestId,

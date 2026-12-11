@@ -39,7 +39,7 @@ interface EventQueryResult {
     startsAt: string;
     place: string;
     court: string;
-    maxPlayers: number;
+    maxPlayers: number | null;
     players: { name: string; role: string; status: string; team: string | null; joinedAt: string }[];
   };
 }
