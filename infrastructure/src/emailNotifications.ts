@@ -8,7 +8,7 @@ import {
 import { AttributeValue } from '@aws-sdk/client-dynamodb';
 import { unmarshall } from '@aws-sdk/util-dynamodb';
 import { Logger } from '@aws-lambda-powertools/logger';
-import { sendEmail } from './emails/sendEmail';
+import { formatAddress, sendEmail } from './emails/sendEmail';
 import { matchInvitation } from './emails/templates/matchInvitation';
 import { generateAcceptToken, hashAcceptToken } from './invitations/acceptToken';
 
@@ -17,6 +17,7 @@ const logger = new Logger();
 
 const TABLE_NAME = process.env.TABLE_NAME;
 const FROM_ADDRESS = process.env.FROM_ADDRESS;
+const FROM_NAME = process.env.FROM_NAME;
 const WEBAPP_URL = process.env.WEBAPP_URL;
 
 // Guest events and matches created before the duration field have no duration
@@ -136,7 +137,7 @@ export const handler: EventBridgeHandler<string, DynamoDBRecord, void> = async (
     declineUrl,
   });
 
-  await sendEmail(FROM_ADDRESS, player.email, email);
+  await sendEmail(formatAddress(FROM_ADDRESS, FROM_NAME), player.email, email);
 
   logger.info('Match invitation sent', { match: { id: match.id }, role: player.role });
 };

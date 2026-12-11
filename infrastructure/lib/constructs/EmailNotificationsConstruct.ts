@@ -79,6 +79,7 @@ export class EmailNotificationsConstruct extends Construct {
       environment: {
         TABLE_NAME: props.table.tableName,
         FROM_ADDRESS: props.email.fromAddress,
+        FROM_NAME: props.email.fromName ?? '',
         WEBAPP_URL: props.webappUrl,
       },
       logGroup: new logs.LogGroup(this, 'HBEmailNotificationsLogGroup', {

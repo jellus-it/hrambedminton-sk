@@ -13,9 +13,10 @@
       },
       "email": {
         "fromAddress": "noreply@jellus.dev",
+        "fromName": "HramBedminton.sk (dev)",
         "domainName": "jellus.dev"
       },
-      "webappUrl": "d2mf8w1ll36csd.cloudfront.net"
+      "webappUrl": "https://d2mf8w1ll36csd.cloudfront.net"
     },
     "production": {
       "account": {
@@ -27,6 +28,7 @@
       },
       "email": {
         "fromAddress": "noreply@hrambedminton.sk",
+        "fromName": "HramBedminton.sk",
         "domainName": "hrambedminton.sk"
       },
       "webappUrl": "https://hrambedminton.sk"
