@@ -117,6 +117,29 @@ jobs:
     # paid, unlicensed or unknown still fails the job.
     - name: Check development dependency licenses
       run: yarn run licenses:check:dev
+  # Duplicate versions of the same package can break types (e.g. two @urql/core copies) and bloat the bundle.
+  # Only warns, so it never blocks a merge or deploy. Fix by running `yarn dedupe` and committing yarn.lock.
+  dedupe:
+    name: Duplicate dependencies
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v6
+      with:
+        fetch-depth: 1
+    - name: Enable corepack
+      run: corepack enable
+    - uses: actions/setup-node@v6
+      env:
+        yarn: 4.18.1
+      with:
+        node-version: 26
+        cache: 'yarn'
+        cache-dependency-path: './webapp/yarn.lock'
+    - name: Check for duplicate dependencies
+      run: |
+        if ! yarn dedupe --check; then
+          echo "::warning title=Duplicate dependencies::Some webapp dependencies can be deduplicated. Run 'yarn dedupe' in webapp/ and commit yarn.lock."
+        fi
   deploy_webapp_development:
     name: Deploy web application to development
     needs: [ lint, prettier, build, licenses ]
@@ -178,6 +201,8 @@ jobs:
     - name: Install dependencies
       run: yarn install
     - name: Build
+      env:
+        VITE_APP_VERSION: ${{ steps.version.outputs.version }}
       run: yarn run build
     - name: Sync build folder with S3
       run: aws s3 sync ./build/client s3://${{ secrets.AWS_S3_BUCKET }}/
