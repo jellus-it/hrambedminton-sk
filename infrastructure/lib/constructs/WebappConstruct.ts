@@ -47,6 +47,27 @@ export class WebappConstruct extends Construct {
         frameOptions: { frameOption: cloudfront.HeadersFrameOption.DENY, override: true },
         xssProtection: { protection: true, modeBlock: true, override: true },
       },
+      customHeadersBehavior: {
+        customHeaders: [
+          {
+            header: 'Permissions-Policy',
+            // Browser features the webapp does not use, () blocks them for the page and any iframes
+            value: [
+              'accelerometer=()',
+              'camera=()',
+              'display-capture=()',
+              'geolocation=()',
+              'gyroscope=()',
+              'magnetometer=()',
+              'microphone=()',
+              'midi=()',
+              'payment=()',
+              'usb=()',
+            ].join(', '),
+            override: true,
+          },
+        ],
+      },
     });
 
     const staticFileHeadersPolicy = new cloudfront.ResponseHeadersPolicy(this, 'StaticFileHeadersPolicy', {
