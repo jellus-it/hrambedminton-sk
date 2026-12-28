@@ -200,6 +200,9 @@ jobs:
         cache-dependency-path: './webapp/yarn.lock'
     - name: Install dependencies
       run: yarn install
+    - name: Set tag variable
+      id: version
+      run: echo ::set-output name=version::${GITHUB_REF#"refs/tags/"}
     - name: Build
       env:
         VITE_APP_VERSION: ${{ steps.version.outputs.version }}
