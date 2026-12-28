@@ -35,15 +35,51 @@ export class WebappConstruct extends Construct {
       enforceSSL: true,
     });
 
+    const strictTransportSecurity: cloudfront.ResponseHeadersStrictTransportSecurity = {
+      accessControlMaxAge: cdk.Duration.days(365),
+      override: true,
+    };
+
+    const pageHeadersPolicy = new cloudfront.ResponseHeadersPolicy(this, 'PageHeadersPolicy', {
+      comment: 'Security headers for HTML pages',
+      securityHeadersBehavior: {
+        strictTransportSecurity,
+        frameOptions: { frameOption: cloudfront.HeadersFrameOption.DENY, override: true },
+        xssProtection: { protection: true, modeBlock: true, override: true },
+      },
+    });
+
+    const staticFileHeadersPolicy = new cloudfront.ResponseHeadersPolicy(this, 'StaticFileHeadersPolicy', {
+      comment: 'Security headers for JS, CSS and image files',
+      securityHeadersBehavior: {
+        strictTransportSecurity,
+        // X-Content-Type-Options: nosniff
+        contentTypeOptions: { override: true },
+      },
+    });
+
+    const pageBehavior: cloudfront.BehaviorOptions = {
+      origin: origins.S3BucketOrigin.withOriginAccessControl(this.bucket),
+      viewerProtocolPolicy: cloudfront.ViewerProtocolPolicy.REDIRECT_TO_HTTPS,
+      allowedMethods: cloudfront.AllowedMethods.ALLOW_GET_HEAD_OPTIONS,
+      cachedMethods: cloudfront.CachedMethods.CACHE_GET_HEAD_OPTIONS,
+      cachePolicy: cloudfront.CachePolicy.CACHING_OPTIMIZED,
+      originRequestPolicy: cloudfront.OriginRequestPolicy.CORS_S3_ORIGIN,
+      responseHeadersPolicy: pageHeadersPolicy,
+    };
+    const staticFileBehavior: cloudfront.BehaviorOptions = {
+      ...pageBehavior,
+      responseHeadersPolicy: staticFileHeadersPolicy,
+    };
+
     this.distribution = new cloudfront.Distribution(this, 'PTLWebAppDistribution', {
       httpVersion: cloudfront.HttpVersion.HTTP2_AND_3,
-      defaultBehavior: {
-        origin: origins.S3BucketOrigin.withOriginAccessControl(this.bucket),
-        viewerProtocolPolicy: cloudfront.ViewerProtocolPolicy.REDIRECT_TO_HTTPS,
-        allowedMethods: cloudfront.AllowedMethods.ALLOW_GET_HEAD_OPTIONS,
-        cachedMethods: cloudfront.CachedMethods.CACHE_GET_HEAD_OPTIONS,
-        cachePolicy: cloudfront.CachePolicy.CACHING_OPTIMIZED,
-        originRequestPolicy: cloudfront.OriginRequestPolicy.CORS_S3_ORIGIN,
+      defaultBehavior: pageBehavior,
+      additionalBehaviors: {
+        // Vite puts all bundled JS, CSS and images here
+        '/assets/*': staticFileBehavior,
+        // Images from webapp/public (favicon)
+        '*.png': staticFileBehavior,
       },
       defaultRootObject: 'index.html',
       errorResponses: [
