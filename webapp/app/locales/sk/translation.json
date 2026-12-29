@@ -2,8 +2,6 @@
   "routes": {
     "prefix": "sk/",
     "signIn": "prihlasit-sa",
-    "signUp": "registracia",
-    "passwordReset": "obnovenie-hesla",
     "privacyPolicy": "ochrana-osobnych-udajov",
     "userData": "udaje-pouzivatela",
     "profile": "profil",
@@ -15,7 +13,6 @@
   "components": {
     "menu": {
       "signIn": "Prihlásiť sa",
-      "signUp": "Registrovať sa",
       "signOut": "Odhlásiť sa",
       "userMatches": "Moje zápasy",
       "profile": "Profil",
@@ -31,10 +28,19 @@
       "description": "Aplikácia vám pomáha plánovať bedmintonové zápasy.",
       "home": "Domov",
       "links": "Odkazy",
-      "register": "Registrovať",
+      "signIn": "Prihlásiť sa",
       "privacyPolicy": "Ochrana osobných údajov",
       "status": "Stav",
       "mcp": "Pre AI asistentov"
+    },
+    "nameForm": {
+      "name": "Meno",
+      "namePlaceholder": "Zadajte vaše meno",
+      "description": "Meno uvidia ostatní hráči vo vašich zápasoch.",
+      "requiredField": "Toto pole je povinné.",
+      "button": "Uložiť",
+      "saved": "Meno bolo uložené.",
+      "error": "Meno sa nepodarilo uložiť, skúste to prosím znova."
     }
   },
   "meta": {
@@ -46,73 +52,47 @@
   "home": {
     "title": "Bedmintonové zápasy prehľadne a jednoducho",
     "subtitle": "Začnite plánovať svoje bedmintonové zápasy a majte všetko pod kontrolou!",
-    "signInButton": "Prihlásiť sa",
-    "signUpButton": "Registrovať sa"
+    "signInButton": "Prihlásiť sa"
   },
   "signIn": {
     "title": "Prihlásiť sa",
-    "noAccount": "Ešte nemáte účet?",
-    "signUp": "Registrovať sa",
+    "nameTitle": "Ako sa voláte?",
     "form": {
       "email": "E-mail",
       "emailPlaceholder": "Zadajte váš e-mail",
+      "button": "Pokračovať",
+      "newAccount": "Pošleme vám prihlasovací kód. Ak ešte nemáte účet, vytvorí sa automaticky."
+    },
+    "code": {
+      "sentTo": "Kód sme poslali na adresu {{email}}.",
+      "code": "Kód",
+      "codePlaceholder": "Zadajte kód z e-mailu",
       "requiredField": "Toto pole je povinné.",
-      "password": "Heslo",
-      "passwordPlaceholder": "Zadajte vaše heslo",
-      "forgotPassword": "Zabudli ste heslo?",
-      "signInButton": "Prihlásiť sa"
+      "button": "Prihlásiť sa",
+      "resend": "Poslať znova",
+      "resent": "Poslali sme vám nový kód.",
+      "newCode": "Účet je potvrdený. Na dokončenie prihlásenia zadajte nový kód, ktorý sme vám práve poslali.",
+      "changeEmail": "Zmeniť e-mail"
+    },
+    "errors": {
+      "invalidEmail": "Zadajte platnú e-mailovú adresu.",
+      "sendFailed": "Kód sa nepodarilo odoslať, skúste to prosím znova.",
+      "codeMismatch": "Nesprávny kód, skúste to prosím znova.",
+      "codeExpired": "Platnosť kódu vypršala. Nechajte si poslať nový.",
+      "tooManyAttempts": "Príliš veľa pokusov. Skúste to prosím neskôr.",
+      "default": "Prihlásenie sa nepodarilo, skúste to prosím znova."
     },
     "google": {
       "dividerText": "Alebo pokračovať s",
       "signInButton": "Prihlásiť sa cez Google"
-    },
-    "totp": {
-      "totpCode": "Kód",
-      "confirmSignInButton": "Potvrdiť prihlásenie"
-    }
-  },
-  "signUp": {
-    "title": "Registrovať sa",
-    "form": {
-      "name": "Meno",
-      "namePlaceholder": "Zadajte vaše meno",
-      "email": "E-mail",
-      "emailPlaceholder": "Zadajte váš e-mail",
-      "requiredField": "Toto pole je povinné.",
-      "password": "Heslo",
-      "passwordPlaceholder": "Zadajte vaše heslo",
-      "passwordRules": {
-        "minEightCharacters": "Aspoň 8 znakov",
-        "atLeastOneUppercase": "Aspoň jedno veľké písmeno",
-        "atLeastOneLowercase": "Aspoň jedno malé písmeno",
-        "atLeastOneSpecialCharacter": "Aspoň jeden špeciálny znak",
-        "atLeastOneNumber": "Aspoň jedno číslo"
-      },
-      "signUpButton": "Registrovať sa",
-      "errors": {
-        "userAlreadyExists": "Používateľ s touto e-mailovou adresou už existuje!",
-        "default": "Nepodarilo sa zaregistrovať!"
-      }
-    },
-    "confirmForm": {
-      "code": "Kód",
-      "requiredField": "Toto pole je povinné.",
-      "confirmSignUpButton": "Potvrdiť registráciu",
-      "errors": {
-        "codeMismatch": "Nesprávny overovací kód, skúste to prosím znova.",
-        "default": "Nepodarilo sa potvrdiť registráciu!"
-      }
-    },
-    "thankYou": {
-      "subtitle": "Úspešne ste vytvorili svoj účet. Teraz sa môžete prihlásiť do svojho účtu.",
-      "subtitleLink": "Prihlásiť sa"
     }
   },
   "profile": {
     "title": "Profil",
     "detail": {
       "title": "Detaily účtu",
-      "email": "E-mail"
+      "email": "E-mail",
+      "error": "Detaily účtu sa nepodarilo načítať."
     },
     "athlete": {
       "title": "Detaily športovca",
@@ -126,33 +106,31 @@
     "clubs": {
       "title": "Kluby"
     },
-    "changePassword": {
-      "title": "Zmeniť heslo",
-      "currentPassword": "Aktuálne heslo",
-      "currentPasswordPlaceholder": "1ZastaraleHeslo!",
-      "newPassword": "Nové heslo",
-      "newPasswordPlaceholder": "Nove1TazkeHeslo!",
-      "confirmPassword": "Potvrdiť nové heslo",
-      "button": "Zmeniť heslo"
-    },
-    "mfa": {
-      "title": "Viacfaktorová autentizácia",
-      "activate": {
-        "title": "Aktivovať viacfaktorovú autentizáciu",
-        "subtitle": "Po aktivácii viacfaktorovej autentizácie sa budete môcť prihlásiť pomocou kódu zaslaného na váš e-mail."
-      },
-      "confirm": {
-        "title": "Potvrdiť viacfaktorovú autentizáciu",
-        "subtitle": "Zadajte kód zaslaný na váš e-mail na potvrdenie viacfaktorovej autentizácie.",
-        "submitButton": "Potvrdiť"
-      }
-    },
     "deleteProfile": {
       "title": "Zmazať účet",
       "subtitle": "Všetky dáta súvisiace s vaším účtom budú zmazané.",
       "submitButton": "Zmazať profil",
       "clarifyingText": "Táto funkcia zatiaľ nie je podporovaná. Ak chcete zmazať svoj účet, kontaktujte nás prosím na nasledujúcej e-mailovej adrese"
     }
+  },
+  "userMatches": {
+    "title": "Moje zápasy",
+    "signIn": "Pre zobrazenie zápasov sa prihláste",
+    "sections": {
+      "INVITED": "Pozvánky",
+      "OWNED": "Organizujem",
+      "JOINED": "Hrám"
+    },
+    "empty": {
+      "INVITED": "Nemáte žiadne nové pozvánky.",
+      "OWNED": "Neorganizujete žiadny nadchádzajúci zápas.",
+      "JOINED": "Nie ste prihlásený na žiadny nadchádzajúci zápas."
+    },
+    "accept": "Prijať",
+    "decline": "Odmietnuť",
+    "loadMore": "Zobraziť ďalšie",
+    "loadError": "Zápasy sa nepodarilo načítať.",
+    "answerError": "Odpoveď sa nepodarilo uložiť, skúste to prosím znova."
   },
   "mcp": {
     "title": "HramBedminton pre AI asistentov",
@@ -189,7 +167,7 @@
     },
     "requirements": {
       "title": "Čo potrebujete",
-      "account": "Účet na HramBedminton.sk – <link>zaregistrujte sa</link>, ak ho ešte nemáte.",
+      "account": "Účet na HramBedminton.sk – ak ho ešte nemáte, vytvorí sa pri <link>prihlásení</link>.",
       "client": "Claude Code alebo Claude (claude.ai, desktopová či mobilná aplikácia)."
     },
     "connect": {
@@ -222,7 +200,7 @@
     },
     "security": {
       "title": "Bezpečnosť a súkromie",
-      "paragraph1": "Prihlasujete sa priamo na prihlasovacej stránke HramBedminton.sk – <strong>Claude vaše heslo nikdy nevidí.</strong> Claude dostane len prístupový kľúč platný 1 hodinu, ktorý sa sám obnovuje najviac 30 dní.",
+      "paragraph1": "Prihlasujete sa priamo na prihlasovacej stránke HramBedminton.sk – <strong>Claude váš prihlasovací kód nikdy nevidí.</strong> Claude dostane len prístupový kľúč platný 1 hodinu, ktorý sa sám obnovuje najviac 30 dní.",
       "paragraph2": "Prístup môžete kedykoľvek zrušiť odpojením konektora v Claude, v Claude Code cez <code>/mcp</code>."
     }
   },

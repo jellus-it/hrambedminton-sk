@@ -7,11 +7,11 @@ Users are stored in **both** AWS Cognito and DynamoDB, each serving different pu
 ### AWS Cognito Purpose
 
 Handles authentication and identity management:
-- User credentials (password, MFA)
+- One-time sign-in codes sent by email (through SES)
 - Authentication tokens and sessions
-- Sign up, sign in, password reset flows
+- Account creation and sign-in
 - Email/phone verification
-- User pool attributes
+- User pool attributes (the `name` attribute is only a placeholder, see below)
 
 ### DynamoDB Purpose
 
@@ -54,9 +54,33 @@ Access patterns require user records co-located with events in the same table fo
 
 ### User Creation Flow
 
-1. User signs up via Cognito (webapp → Amplify → Cognito)
-2. Cognito PostConfirmation trigger fires Lambda
-3. Lambda creates User item in DynamoDB using Cognito `sub` as ID
+There is no separate sign-up, the sign-in page also creates accounts:
+
+1. User enters an email address, and the webapp calls Cognito `SignUp` without a password
+   - New address: the account is created and Cognito sends a code
+   - Existing address (`UsernameExistsException`): the webapp starts a sign-in with an email code (`EMAIL_OTP`)
+2. User enters the code and is signed in
+3. Cognito PostConfirmation trigger fires Lambda, which creates the User item in DynamoDB using Cognito `sub` as ID.
+   The same Lambda runs after every sign-in (PostAuthentication) and creates the item if it is missing, or activates
+   an invited user, because an account can also be confirmed by a sign-in code.
+   Before that it replaces the account's password with a random one. Otherwise somebody could sign up through the
+   Cognito API with another person's email and a known password, and keep access after the owner confirms it.
+4. The name is `Hráč` at first. While it is, the webapp asks for a name after the sign-in and saves it
+   with the `updateMe` mutation.
+
+### Invited Users
+
+An invitation needs a user ID, also for people who have never signed in. When somebody invites an unknown email address,
+the `resolveInvitedUsers` Lambda (a step of `createEvent`) creates:
+
+- a Cognito user without a password (`AdminCreateUser`, no message is sent)
+- a User item with status `invited`
+
+The ID never changes, so matches do not have to be moved when the person signs in for the first time. The sign-in page
+sends them a sign-in code, and the PostAuthentication trigger changes the status to `active`. Items without a status are
+active users created before it was added.
+
+Accounts for mistyped addresses are not cleaned up yet. They keep the status `invited`.
 
 ### User Record Structure
 
@@ -68,6 +92,7 @@ Access patterns require user records co-located with events in the same table fo
   "id": "550e8400-e29b-41d4-a716-446655440000",
   "email": "player@example.com",
   "name": "John Doe",
+  "status": "active",
   "createdAt": "2026-01-04T10:00:00Z"
 }
 ```
@@ -76,19 +101,21 @@ Access patterns require user records co-located with events in the same table fo
 
 | Data Type | Stored In | Source of Truth |
 | --------- | --------- | --------------- |
-| Password, credentials | Cognito | Cognito |
 | Auth tokens, sessions | Cognito | Cognito |
-| MFA secrets | Cognito | Cognito |
 | Email verification status | Cognito | Cognito |
 | User ID (`sub`) | Both | Cognito |
-| Email, name | Both | Cognito (cached in DynamoDB) |
+| Email | Both | Cognito (cached in DynamoDB) |
+| Name | DynamoDB | DynamoDB |
 | User relationships | DynamoDB | DynamoDB |
 | Event ownership | DynamoDB | DynamoDB |
 
 ### Synchronization
 
-- Cognito is the source of truth for identity attributes (email, name)
-- Changes to user attributes in Cognito should propagate to DynamoDB via Lambda triggers
+- Cognito is the source of truth for the email address
+- DynamoDB is the source of truth for the name. The user pool requires a `name` attribute, which cannot be changed on an
+  existing pool, so the webapp fills in `Hráč` and never updates it
+- Matches show the current name from the User item. The copy in the EventPlayer item is used only if the user is missing
+- Changes to the email in Cognito should propagate to DynamoDB via Lambda triggers
 - DynamoDB user records should use Cognito `sub` as the immutable ID
 - Never store authentication credentials in DynamoDB
 

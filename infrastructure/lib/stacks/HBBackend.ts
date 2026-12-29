@@ -33,6 +33,7 @@ export class HBBackend extends Stack {
     const auth = new AuthConstruct(this, 'HBAuthConstruct', {
       table: database.table,
       eventBus: eventBus.eventBus,
+      email,
     });
 
     const api = new ApiConstruct(this, 'HBApiConstruct', {

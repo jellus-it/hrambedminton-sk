@@ -31,12 +31,15 @@ export function registerMyEventsTool(server: McpServer, config: GraphQLConfig): 
     {
       title: 'My events',
       description:
-        'List events of the signed-in user, sorted by start time, earliest first: either the events they created ' +
-        '(OWNED) or the events they joined as a player (JOINED). Call it once per filter to get both. Without ' +
+        'List events of the signed-in user, sorted by start time, earliest first: the events they created (OWNED), ' +
+        'the events they joined as a player (JOINED), or the events they are invited to and have not answered yet ' +
+        '(INVITED). Call it once per filter to get all of them. Without ' +
         '"from", only upcoming events are listed. Each event has the same fields as in list_events. Results are ' +
         'paginated: if hasNextPage is true, call again with the same filter and "after" set to endCursor.',
       inputSchema: {
-        filter: z.enum(['OWNED', 'JOINED']).describe('OWNED: events the user created, JOINED: events the user joined'),
+        filter: z
+          .enum(['OWNED', 'JOINED', 'INVITED'])
+          .describe('OWNED: events the user created, JOINED: events the user joined, INVITED: unanswered invitations'),
         from: z.iso
           .datetime({ offset: true })
           .optional()

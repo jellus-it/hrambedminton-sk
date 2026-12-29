@@ -8,6 +8,7 @@ const KEY_END = '#~';
 const PREFIXES = {
   OWNED: 'owner#event#',
   JOINED: 'joined#event#',
+  INVITED: 'invited#event#',
 };
 
 /**
@@ -25,7 +26,7 @@ function toUtcISO8601(value) {
 function decodeCursor(cursor, prefix) {
   const key = util.base64Decode(cursor);
 
-  if (!key || !util.matches('^(owner|joined)#event#[^#]+#[0-9a-fA-F-]+$', key) || !key.startsWith(prefix)) {
+  if (!key || !util.matches('^(owner|joined|invited)#event#[^#]+#[0-9a-fA-F-]+$', key) || !key.startsWith(prefix)) {
     util.error('after is not a valid cursor for this filter', 'ValidationError');
   }
 
@@ -33,7 +34,7 @@ function decodeCursor(cursor, prefix) {
 }
 
 /**
- * Pipeline resolver for User.events: events the user owns or joined, sorted by start time, earliest first.
+ * Pipeline resolver for User.events: events the user owns, joined or is invited to, sorted by start time, earliest first.
  * Validates the arguments here, then queryUserEventPlayers reads the user's EventPlayer items from GSI2
  * and batchGetEvents loads their events.
  */
@@ -42,7 +43,7 @@ export function request(ctx) {
   const prefix = PREFIXES[filter];
 
   if (!prefix) {
-    util.error('filter must be OWNED or JOINED', 'ValidationError');
+    util.error('filter must be OWNED, JOINED or INVITED', 'ValidationError');
   }
 
   const pageSize = first !== undefined && first !== null ? first : DEFAULT_PAGE_SIZE;

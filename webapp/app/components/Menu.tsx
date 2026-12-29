@@ -103,26 +103,15 @@ export default function menu() {
 
         <ul className="flex items-center gap-4">
           {user === null ? (
-            <>
-              <li className="hidden sm:flex">
-                <RouterLink
-                  to={`${routePrefix}${routes.signIn}`}
-                  className={linkClassName}
-                  data-tracking-id="desktop_menu_sign_in_click"
-                >
-                  {t('signIn')}
-                </RouterLink>
-              </li>
-              <li className="hidden sm:flex">
-                <RouterLink
-                  to={`${routePrefix}${routes.signUp}`}
-                  className={buttonVariants({ variant: 'tertiary' })}
-                  data-tracking-id="desktop_menu_sign_up_click"
-                >
-                  {t('signUp')}
-                </RouterLink>
-              </li>
-            </>
+            <li className="hidden sm:flex">
+              <RouterLink
+                to={`${routePrefix}${routes.signIn}`}
+                className={buttonVariants({ variant: 'tertiary' })}
+                data-tracking-id="desktop_menu_sign_in_click"
+              >
+                {t('signIn')}
+              </RouterLink>
+            </li>
           ) : (
             <li className="hidden sm:flex">
               <Button variant="tertiary" onPress={signOut} data-tracking-id="desktop_menu_sign_out_click">
@@ -151,6 +140,16 @@ export default function menu() {
             <>
               <li>
                 <RouterLink
+                  to={`${routePrefix}${routes.userMatches}`}
+                  className={mobileLinkClassName}
+                  onClick={() => setIsMenuOpen(false)}
+                  data-tracking-id="mobile_menu_user_matches_click"
+                >
+                  {t('userMatches')}
+                </RouterLink>
+              </li>
+              <li>
+                <RouterLink
                   to={`${routePrefix}${routes.profile}`}
                   className={mobileLinkClassName}
                   onClick={() => setIsMenuOpen(false)}
@@ -170,28 +169,16 @@ export default function menu() {
               </li>
             </>
           ) : (
-            <>
-              <li>
-                <RouterLink
-                  to={`${routePrefix}${routes.signIn}`}
-                  className={mobileLinkClassName}
-                  onClick={() => setIsMenuOpen(false)}
-                  data-tracking-id="mobile_menu_sign_in_click"
-                >
-                  {t('signIn')}
-                </RouterLink>
-              </li>
-              <li>
-                <RouterLink
-                  to={`${routePrefix}${routes.signUp}`}
-                  className={mobileLinkClassName}
-                  onClick={() => setIsMenuOpen(false)}
-                  data-tracking-id="mobile_menu_sign_up_click"
-                >
-                  {t('signUp')}
-                </RouterLink>
-              </li>
-            </>
+            <li>
+              <RouterLink
+                to={`${routePrefix}${routes.signIn}`}
+                className={mobileLinkClassName}
+                onClick={() => setIsMenuOpen(false)}
+                data-tracking-id="mobile_menu_sign_in_click"
+              >
+                {t('signIn')}
+              </RouterLink>
+            </li>
           )}
         </ul>
       ) : null}

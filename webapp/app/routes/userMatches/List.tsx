@@ -1,37 +1,43 @@
-import { gql, useQuery } from 'urql';
+import { Suspense } from 'react';
+import { useTranslation } from 'react-i18next';
+import { Link as RouterLink } from 'react-router';
+import { Spinner, linkVariants } from '@heroui/react';
+import MatchesPage from './MatchesPage';
+import type { MatchesFilter } from './MatchesPage';
+import useAuth from '../../hooks/useAuth';
+import { ROUTES } from '../../constants';
 
-const MatchDetailQuery = gql`
-  query MyEventsQuery {
-    me {
-      events(filter: OWNED) {
-        edges {
-          node {
-            id
-            _id
-            name
-            eventType
-            description
-            place
-          }
-        }
-      }
-    }
-  }
-`;
+const FILTERS: MatchesFilter[] = ['INVITED', 'OWNED', 'JOINED'];
 
 const List = () => {
-  const [result] = useQuery({
-    query: MatchDetailQuery,
-  });
+  const { t } = useTranslation('', { keyPrefix: 'userMatches' });
+  const { user, hasInitialized } = useAuth();
 
-  const { data } = result;
+  if (!hasInitialized) {
+    return <Spinner />;
+  }
 
   return (
-    <>
-      <h1 className="text-3xl font-bold text-center mb-4">My matches</h1>
+    <div className="mx-auto max-w-2xl space-y-10 px-2">
+      <h1 className="text-3xl font-bold text-center">{t('title')}</h1>
 
-      <pre>{JSON.stringify(data, null, 2)}</pre>
-    </>
+      {user === null ? (
+        <p className="text-center">
+          <RouterLink to={`/${ROUTES.sk.prefix}${ROUTES.sk.signIn}`} className={linkVariants().base()}>
+            {t('signIn')}
+          </RouterLink>
+        </p>
+      ) : (
+        FILTERS.map((filter) => (
+          <section key={filter} className="space-y-3">
+            <h2 className="text-xl font-semibold">{t(`sections.${filter}`)}</h2>
+            <Suspense fallback={<Spinner size="sm" />}>
+              <MatchesPage filter={filter} />
+            </Suspense>
+          </section>
+        ))
+      )}
+    </div>
   );
 };
 

@@ -25,7 +25,7 @@ function normalizeEmails(emails) {
 }
 
 /**
- * Pipeline resolver: validates the input here, then runs getCurrentUser and createEvent.
+ * Pipeline resolver: validates the input here, then runs getCurrentUser, resolveInvitedUsers and createEvent.
  * Only signed-in users (Cognito user pool) can call it.
  */
 export function request(ctx) {
@@ -112,7 +112,7 @@ export function request(ctx) {
     createdAt: util.time.nowISO8601(),
   };
 
-  // The owner's own address is removed in createEvent, once getCurrentUser has loaded the user
+  // The owner's own address is removed in resolveInvitedUsers, once getCurrentUser has loaded the user
   ctx.stash.invitedEmails = invitedEmails;
 
   return {};

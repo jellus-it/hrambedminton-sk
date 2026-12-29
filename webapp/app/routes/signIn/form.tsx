@@ -1,44 +1,51 @@
 import { useActionState } from 'react';
 import { Form, TextField, Label, Input, FieldError, Button, Spinner, Alert } from '@heroui/react';
 import { useTranslation } from 'react-i18next';
+import { signInFormSchema } from './formValidation';
+import { getErrorKey } from './errors';
+import logger from '../../logger';
 
-export default function SignInForm({
-  onSubmit,
-}: {
-  onSubmit: (prevState: unknown, state: FormData) => Promise<{ email: string; password: string; error: string | null }>;
-}) {
-  const { t } = useTranslation('', { keyPrefix: 'signIn.form' });
-  const [state, formAction, isPending] = useActionState(onSubmit, {
-    email: '',
-    password: '',
-    error: null,
-  });
+interface Props {
+  defaultEmail: string;
+  onSubmit: (email: string) => Promise<void>;
+}
+
+interface State {
+  email: string;
+  error: string | null;
+}
+
+export default function SignInForm({ defaultEmail, onSubmit }: Props) {
+  const { t } = useTranslation('', { keyPrefix: 'signIn' });
+
+  const handleSubmit = async (_: State, formData: FormData): Promise<State> => {
+    const email = (formData.get('email') as string).trim().toLowerCase();
+
+    if (!signInFormSchema.safeParse({ email }).success) {
+      return { email, error: t('errors.invalidEmail') };
+    }
+
+    try {
+      await onSubmit(email);
+    } catch (error) {
+      logger.error('Unable to send the sign-in code!', { error });
+
+      const key = getErrorKey(error);
+
+      return { email, error: t(`errors.${key === 'tooManyAttempts' ? key : 'sendFailed'}`) };
+    }
+
+    return { email, error: null };
+  };
+
+  const [state, formAction, isPending] = useActionState(handleSubmit, { email: defaultEmail, error: null });
 
   return (
     <Form action={formAction} className="space-y-6">
-      <TextField
-        isRequired
-        name="email"
-        defaultValue={state.email}
-        type="text"
-        autoComplete="email"
-        className="autofill:!bg-yellow-200"
-      >
-        <Label>{t('email')}</Label>
-        <Input placeholder={t('emailPlaceholder')} />
-        <FieldError>{t('requiredField')}</FieldError>
-      </TextField>
-
-      <TextField
-        isRequired
-        name="password"
-        defaultValue={state.password}
-        type="password"
-        autoComplete="current-password"
-      >
-        <Label>{t('password')}</Label>
-        <Input placeholder={t('passwordPlaceholder')} />
-        <FieldError>{t('requiredField')}</FieldError>
+      <TextField isRequired name="email" defaultValue={state.email} type="email" autoComplete="email">
+        <Label>{t('form.email')}</Label>
+        <Input placeholder={t('form.emailPlaceholder')} />
+        <FieldError>{t('errors.invalidEmail')}</FieldError>
       </TextField>
 
       {state.error !== null ? (
@@ -53,10 +60,12 @@ export default function SignInForm({
         {({ isPending }) => (
           <>
             {isPending ? <Spinner color="current" size="sm" /> : null}
-            {t('signInButton')}
+            {t('form.button')}
           </>
         )}
       </Button>
+
+      <p className="text-center text-sm/6 text-gray-500">{t('form.newAccount')}</p>
     </Form>
   );
 }

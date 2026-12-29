@@ -81,9 +81,9 @@ export default function MCP() {
               components={{
                 link: (
                   <RouterLink
-                    to={`/${ROUTES.sk.prefix}${ROUTES.sk.signUp}`}
+                    to={`/${ROUTES.sk.prefix}${ROUTES.sk.signIn}`}
                     className={linkVariants().base()}
-                    data-tracking-id="mcp_sign_up_click"
+                    data-tracking-id="mcp_sign_in_click"
                   />
                 ),
               }}

@@ -1,14 +1,46 @@
-import { getUserAccessToken } from './auth';
-import { protectedGet } from './client';
+import type { Client } from 'urql';
+import { DEFAULT_PLAYER_NAME } from '../constants';
 
-export async function getCurrentUser(): Promise<any> {
-  const accessToken = await getUserAccessToken();
+export interface Me {
+  id: string;
+  email: string;
+  name: string;
+}
 
-  if (accessToken === null) {
-    throw new Error('User is not authenticated!');
+export const MeQuery = `
+  query Me {
+    me {
+      id
+      email
+      name
+    }
+  }
+`;
+
+export const UpdateMeMutation = `
+  mutation UpdateMe($input: UpdateMeInput!) {
+    updateMe(input: $input) {
+      id
+      email
+      name
+    }
+  }
+`;
+
+export async function getMe(client: Client): Promise<Me> {
+  // Skips the cache, which can still hold the previously signed-in user
+  const result = await client.query<{ me: Me }>(MeQuery, {}, { requestPolicy: 'network-only' }).toPromise();
+
+  if (result.error || !result.data) {
+    throw result.error ?? new Error('Unable to load the signed-in user!');
   }
 
-  return protectedGet<any>(`${import.meta.env.VITE_API_URL}/me`, { headers: { accessToken } }).then((response) => {
-    return response.data.user;
-  });
+  return result.data.me;
+}
+
+/**
+ * New accounts have the default name until the user enters their own.
+ */
+export function hasName(me: Me): boolean {
+  return me.name !== DEFAULT_PLAYER_NAME;
 }

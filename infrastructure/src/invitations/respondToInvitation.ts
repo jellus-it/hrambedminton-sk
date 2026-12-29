@@ -22,9 +22,20 @@ export interface InvitationUpdate {
   pk: string;
   sk: string;
   status: 'confirmed' | 'declined';
-  /** Hash the update is conditioned on, so a token replaced in the meantime is not accepted */
-  acceptTokenHash: string;
+  /**
+   * Hash the update is conditioned on, so a token replaced in the meantime is not accepted.
+   * Null when the invited user answered as the signed-in user, without a token.
+   */
+  acceptTokenHash: string | null;
+  /**
+   * New GSI2 sort key, which moves the event to another list of the user (User.events).
+   * Null for invitations created before they had a user ID.
+   */
+  gsi2Sk: string | null;
 }
+
+/** What authorizes the answer: the token from the invitation email, or the ID of the signed-in user */
+export type InvitationCredentials = { token: string } | { userId: string };
 
 export interface InvitationResponsePlan {
   /** The invite item as it is now */
@@ -40,7 +51,7 @@ export interface InvitationResponsePlan {
 export function planInvitationResponse(
   items: EventPartitionItem[],
   eventId: string,
-  token: string,
+  credentials: InvitationCredentials,
   action: InvitationAction,
   now: Date
 ): InvitationResponsePlan {
@@ -54,10 +65,9 @@ export function planInvitationResponse(
     (item) =>
       item.Type === 'EventPlayer' &&
       item.role === 'invited' &&
-      typeof item.SK === 'string' &&
-      item.SK.startsWith('invite#') &&
-      typeof item.acceptTokenHash === 'string' &&
-      isAcceptTokenValid(token, item.acceptTokenHash)
+      ('token' in credentials
+        ? typeof item.acceptTokenHash === 'string' && isAcceptTokenValid(credentials.token, item.acceptTokenHash)
+        : item.userId === credentials.userId)
   );
 
   if (!invite) {
@@ -88,7 +98,10 @@ export function planInvitationResponse(
       pk: invite.PK as string,
       sk: invite.SK as string,
       status,
-      acceptTokenHash: invite.acceptTokenHash as string,
+      acceptTokenHash: 'token' in credentials ? (invite.acceptTokenHash as string) : null,
+      gsi2Sk: invite.userId
+        ? `${action === 'accept' ? 'joined' : 'declined'}#event#${event.startsAt}#${eventId}`
+        : null,
     },
   };
 }
@@ -107,13 +120,24 @@ export function decodePublicEventId(publicId: string): string {
 }
 
 /**
- * EventPlayer item as the GraphQL Player type, the same mapping as the Event.players resolver.
+ * friend@example.com -> f***@example.com, the same as maskEmail in the Event.players resolver.
+ */
+function maskEmail(email: unknown): string {
+  if (typeof email !== 'string' || email.length === 0) {
+    return '';
+  }
+
+  return `${email.substring(0, 1)}***@${email.split('@').pop()}`;
+}
+
+/**
+ * Invitation as the GraphQL Player type. The name is always the masked email address, the current name of the
+ * player is returned only by the Event.players resolver. Never returns the full email address.
  */
 export function toPlayer(item: EventPartitionItem) {
   return {
-    id: item.guestId || item.userId || item.email || '',
-    name: item.name || item.email || '',
-    email: item.email || '',
+    id: item.userId || 'invitation',
+    name: maskEmail(item.email),
     role: item.role || '',
     status: item.status || '',
     team: item.team || null,

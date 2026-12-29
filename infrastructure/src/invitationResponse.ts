@@ -1,4 +1,4 @@
-import { AppSyncResolverEvent, Context } from 'aws-lambda';
+import { AppSyncIdentityCognito, AppSyncResolverEvent, Context } from 'aws-lambda';
 import {
   AttributeValue,
   ConditionalCheckFailedException,
@@ -12,6 +12,7 @@ import {
   EventPartitionItem,
   INVALID_INVITATION_MESSAGE,
   InvitationAction,
+  InvitationCredentials,
   InvitationError,
   InvitationUpdate,
   decodePublicEventId,
@@ -35,7 +36,7 @@ const ACTIONS: Record<string, InvitationAction> = {
 interface Arguments {
   input: {
     eventId: string;
-    token: string;
+    token?: string | null;
   };
 }
 
@@ -63,9 +64,9 @@ const queryEventPartition = async (eventId: string): Promise<EventPartitionItem[
 const updateInvitation = async (update: InvitationUpdate, now: string): Promise<EventPartitionItem> => {
   // Accepting makes the person a player who joined now, declining takes that back
   const updateExpression =
-    update.status === 'confirmed'
-      ? 'SET #status = :status, respondedAt = :now, joinedAt = :now'
-      : 'SET #status = :status, respondedAt = :now REMOVE joinedAt';
+    'SET #status = :status, respondedAt = :now' +
+    (update.gsi2Sk !== null ? ', GSI2SK = :gsi2sk' : '') +
+    (update.status === 'confirmed' ? ', joinedAt = :now' : ' REMOVE joinedAt');
 
   try {
     const response = await dynamoClient.send(
@@ -74,12 +75,14 @@ const updateInvitation = async (update: InvitationUpdate, now: string): Promise<
         Key: { PK: { S: update.pk }, SK: { S: update.sk } },
         UpdateExpression: updateExpression,
         // The token may have been replaced by a resent email since the item was read
-        ConditionExpression: 'acceptTokenHash = :hash AND #role = :invited',
+        ConditionExpression:
+          update.acceptTokenHash !== null ? 'acceptTokenHash = :hash AND #role = :invited' : '#role = :invited',
         ExpressionAttributeNames: { '#status': 'status', '#role': 'role' },
         ExpressionAttributeValues: {
           ':status': { S: update.status },
           ':now': { S: now },
-          ':hash': { S: update.acceptTokenHash },
+          ...(update.acceptTokenHash !== null && { ':hash': { S: update.acceptTokenHash } }),
+          ...(update.gsi2Sk !== null && { ':gsi2sk': { S: update.gsi2Sk } }),
           ':invited': { S: 'invited' },
         },
         ReturnValues: 'ALL_NEW',
@@ -96,8 +99,33 @@ const updateInvitation = async (update: InvitationUpdate, now: string): Promise<
 };
 
 /**
+ * The token has priority, so an invitation link works no matter who is signed in. Without a token, only the
+ * signed-in user can answer their own invitation. Calls with the API key have no identity.
+ */
+const getCredentials = (
+  token: string | null | undefined,
+  identity: AppSyncResolverEvent<Arguments>['identity']
+): InvitationCredentials => {
+  if (typeof token === 'string') {
+    if (token.length !== TOKEN_LENGTH) {
+      throw new InvitationError(INVALID_INVITATION_MESSAGE, 'UnauthorizedException');
+    }
+
+    return { token };
+  }
+
+  const userId = (identity as AppSyncIdentityCognito | null | undefined)?.sub;
+
+  if (!userId) {
+    throw new InvitationError(INVALID_INVITATION_MESSAGE, 'UnauthorizedException');
+  }
+
+  return { userId };
+};
+
+/**
  * Direct Lambda resolver of Mutation.acceptInvitation and Mutation.declineInvitation. The token from the
- * invitation email is the authorization, so it can be called with the API key, without signing in.
+ * invitation email is enough, so it can be called with the API key, without signing in.
  * Errors thrown here are returned to the client as GraphQL errors with the error message.
  */
 export const handler = async (event: AppSyncResolverEvent<Arguments>, context: Context) => {
@@ -115,16 +143,13 @@ export const handler = async (event: AppSyncResolverEvent<Arguments>, context: C
 
   const { eventId: publicId, token } = event.arguments.input;
 
-  if (typeof token !== 'string' || token.length !== TOKEN_LENGTH) {
-    throw new InvitationError(INVALID_INVITATION_MESSAGE, 'UnauthorizedException');
-  }
-
+  const credentials = getCredentials(token, event.identity);
   const eventId = decodePublicEventId(publicId);
   const now = new Date();
   const items = await queryEventPartition(eventId);
 
   try {
-    const { invite, update } = planInvitationResponse(items, eventId, token, action, now);
+    const { invite, update } = planInvitationResponse(items, eventId, credentials, action, now);
 
     if (update === null) {
       logger.info('Invitation already has the requested status', { event: { id: eventId }, action });

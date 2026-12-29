@@ -2,24 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router';
 import { useMutation } from 'urql';
 import { Alert, Spinner } from '@heroui/react';
+import { AcceptInvitationMutation, DeclineInvitationMutation } from '../../api/invitation';
 import logger from '../../logger';
-
-// The input and the returned fields are not final yet, the backend mutations do not exist
-const AcceptMutation = `
-  mutation AcceptInvitation($input: AcceptInvitationInput!) {
-    acceptInvitation(input: $input) {
-      id
-    }
-  }
-`;
-
-const DeclineMutation = `
-  mutation DeclineInvitation($input: DeclineInvitationInput!) {
-    declineInvitation(input: $input) {
-      id
-    }
-  }
-`;
 
 type InvitationAction = 'accept' | 'decline';
 
@@ -56,8 +40,8 @@ interface Props {
 export default function Action({ eventId, onResolved }: Props) {
   const location = useLocation();
   const navigate = useNavigate();
-  const [, acceptInvitation] = useMutation(AcceptMutation);
-  const [, declineInvitation] = useMutation(DeclineMutation);
+  const [, acceptInvitation] = useMutation(AcceptInvitationMutation);
+  const [, declineInvitation] = useMutation(DeclineInvitationMutation);
 
   // Read only once: the hash is removed from the URL right after
   const [{ action, token }] = useState(() => parseHash(location.hash));

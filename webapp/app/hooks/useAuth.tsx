@@ -1,21 +1,30 @@
-import { createContext, useContext, useEffect, useMemo, useState } from 'react';
+import { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { Amplify } from 'aws-amplify';
 import {
-  signUp as signUpAmplify,
-  confirmSignUp as confirmSignUpAmplify,
-  signIn as signInAmplify,
+  autoSignIn as autoSignInAmplify,
   confirmSignIn as confirmSignInAmplify,
-  signOut as signOutAmplify,
-  resetPassword as resetPasswordAmplify,
-  confirmResetPassword as confirmResetPasswordAmplify,
+  confirmSignUp as confirmSignUpAmplify,
   fetchAuthSession as fetchAuthSessionAmplify,
   fetchUserAttributes as fetchUserAttributesAmplify,
-  updatePassword as updatePasswordAmplify,
   getCurrentUser,
+  resendSignUpCode as resendSignUpCodeAmplify,
+  signIn as signInAmplify,
+  signOut as signOutAmplify,
+  signUp as signUpAmplify,
 } from 'aws-amplify/auth';
 import 'aws-amplify/auth/enable-oauth-listener';
 import logger from '../logger';
+import { DEFAULT_PLAYER_NAME } from '../constants';
+
+/** newCode: the code was correct, but another one was sent and has to be entered to finish the sign-in */
+type ConfirmCodeResult = 'signedIn' | 'newCode';
+
+/** What the code sent by email is for: creating a new account, or signing in to an existing one */
+interface PendingCode {
+  type: 'signUp' | 'signIn';
+  email: string;
+}
 
 interface AuthContextType {
   user: User | null;
@@ -23,13 +32,8 @@ interface AuthContextType {
   loading: boolean;
   error?: Error;
   getUser: () => Promise<User | null>;
-  signIn: (username: string, password: string) => Promise<{ isSuccess: boolean; challenge?: string }>;
-  confirmSignIn: (code: string) => Promise<void>;
-  signUp: (name: string, email: string, password: string) => Promise<void>;
-  confirmSignUp: (username: string, code: string) => Promise<void>;
-  resetPassword: (username: string) => Promise<void>;
-  confirmResetPassword: (username: string, code: string, password: string) => Promise<void>;
-  updatePassword: (currentPassword: string, newPassword: string) => Promise<void>;
+  requestCode: (email: string) => Promise<void>;
+  confirmCode: (code: string) => Promise<ConfirmCodeResult>;
   signOut: () => Promise<void>;
 }
 
@@ -66,6 +70,7 @@ export function AuthProvider({ children }: { children: ReactNode }): ReactNode {
   const [lastUpdate, setLastUpdate] = useState<Date>(new Date());
   const [loading, setLoading] = useState<boolean>(false);
   const [hasInitialized, setHasInitialized] = useState<boolean>(false);
+  const pendingCode = useRef<PendingCode | null>(null);
 
   useEffect(() => {
     const initializeAuth = async () => {
@@ -73,9 +78,6 @@ export function AuthProvider({ children }: { children: ReactNode }): ReactNode {
         // Check if this is an OAuth callback URL
         const urlParams = new URLSearchParams(window.location.search);
         const hasOAuthParams = urlParams.has('code') || urlParams.has('state');
-
-        console.log('hasOAuthParams', hasOAuthParams);
-        console.log('urlParams', urlParams);
 
         if (hasOAuthParams && !window.location.pathname.includes('strava')) {
           logger.debug('OAuth callback detected, handling callback...');
@@ -99,117 +101,111 @@ export function AuthProvider({ children }: { children: ReactNode }): ReactNode {
   }, []);
 
   /**
-   * Sign in with email and password.
-   * If the sign in is successful, it returns `{ isSuccess: true }` without any challenge.
-   * If the sign in is not successful, it returns `{ isSuccess: false }` and the challenge type if applicable.
-   * @param username - Email address
-   * @param password - Password
-   * @returns { isSuccess: boolean, challenge?: string } - Whether the sign in was successful and the challenge type if applicable
+   * Sends a code to the email address. Creates the account first if there is none for the address,
+   * so there is no separate sign-up.
    */
-  async function signIn(username: string, password: string): Promise<{ isSuccess: boolean; challenge?: string }> {
+  async function requestCode(email: string): Promise<void> {
     setLoading(true);
 
     try {
-      const response = await signInAmplify({ username, password });
-
-      if (response.isSignedIn === false) {
-        if (response.nextStep.signInStep === 'CONFIRM_SIGN_IN_WITH_TOTP_CODE') {
-          return {
-            isSuccess: false,
-            challenge: 'TOTP_CODE',
-          };
-        }
-
-        return {
-          isSuccess: false,
-        };
+      // The account is not confirmed yet, so it needs another sign-up code
+      if (pendingCode.current?.type === 'signUp' && pendingCode.current.email === email) {
+        await resendSignUpCodeAmplify({ username: email });
+        return;
       }
 
-      logger.debug('Sign in response', response);
+      pendingCode.current = null;
 
-      // await refreshSession();
-      const userSession = await getUser();
-      setUser(userSession);
-      setLastUpdate(new Date());
+      try {
+        await signUpAmplify({
+          username: email,
+          options: {
+            userAttributes: {
+              email,
+              // Required by the user pool. The real name is stored by the updateMe mutation after the first sign-in.
+              name: DEFAULT_PLAYER_NAME,
+            },
+            autoSignIn: { authFlowType: 'USER_AUTH' },
+          },
+        });
 
-      return {
-        isSuccess: true,
-      };
-    } catch (error) {
-      logger.warn('Sign in error!', error);
-      throw error;
+        pendingCode.current = { type: 'signUp', email };
+      } catch (error) {
+        if (!(error instanceof Error) || error.name !== 'UsernameExistsException') {
+          throw error;
+        }
+
+        await requestSignInCode(email);
+      }
     } finally {
       setLoading(false);
     }
   }
 
-  async function confirmSignIn(code: string): Promise<void> {
-    const response = await confirmSignInAmplify({
-      challengeResponse: code,
-    });
-
-    logger.debug('Confirm sign in response', response);
-
-    const userSession = await getUser();
-    setUser(userSession);
-    setLastUpdate(new Date());
-  }
-
-  async function signUp(name: string, email: string, password: string): Promise<void> {
-    setLoading(true);
-
-    const response = await signUpAmplify({
+  async function requestSignInCode(email: string): Promise<void> {
+    const { nextStep } = await signInAmplify({
       username: email,
-      password,
-      options: {
-        userAttributes: {
-          email,
-          name,
-        },
-      },
+      options: { authFlowType: 'USER_AUTH', preferredChallenge: 'EMAIL_OTP' },
     });
 
-    logger.debug('Sign up response', response);
+    if (nextStep.signInStep === 'CONFIRM_SIGN_UP') {
+      await resendSignUpCodeAmplify({ username: email });
+      pendingCode.current = { type: 'signUp', email };
+      return;
+    }
 
-    setLoading(false);
+    if (nextStep.signInStep !== 'CONFIRM_SIGN_IN_WITH_EMAIL_CODE') {
+      throw new Error(`Unexpected sign-in step: ${nextStep.signInStep}`);
+    }
+
+    pendingCode.current = { type: 'signIn', email };
   }
 
-  async function confirmSignUp(username: string, code: string): Promise<void> {
-    const response = await confirmSignUpAmplify({
-      username,
-      confirmationCode: code,
-    });
+  /**
+   * Finishes the sign-in with the code sent by requestCode.
+   */
+  async function confirmCode(code: string): Promise<ConfirmCodeResult> {
+    if (pendingCode.current === null) {
+      throw new Error('No code was requested!');
+    }
 
-    logger.debug('Confirm sign up response', response);
+    const { type, email } = pendingCode.current;
+
+    if (type === 'signUp') {
+      const { nextStep } = await confirmSignUpAmplify({ username: email, confirmationCode: code });
+
+      // The account is confirmed now, so any further code is a sign-in code
+      pendingCode.current = { type: 'signIn', email };
+
+      if (nextStep.signUpStep !== 'COMPLETE_AUTO_SIGN_IN' || !(await tryAutoSignIn())) {
+        await requestSignInCode(email);
+        return 'newCode';
+      }
+    } else {
+      const { isSignedIn, nextStep } = await confirmSignInAmplify({ challengeResponse: code });
+
+      if (!isSignedIn) {
+        throw new Error(`Unexpected sign-in step: ${nextStep.signInStep}`);
+      }
+    }
+
+    pendingCode.current = null;
+    setUser(await getUser());
+    setLastUpdate(new Date());
+
+    return 'signedIn';
   }
 
-  async function resetPassword(username: string): Promise<void> {
-    const response = await resetPasswordAmplify({
-      username,
-    });
+  async function tryAutoSignIn(): Promise<boolean> {
+    try {
+      const { isSignedIn } = await autoSignInAmplify();
 
-    logger.debug('Reset password response', response);
-  }
+      return isSignedIn;
+    } catch (error) {
+      logger.warn('Auto sign-in after the sign-up failed', error);
 
-  async function confirmResetPassword(username: string, code: string, password: string): Promise<void> {
-    const response = await confirmResetPasswordAmplify({
-      username,
-      confirmationCode: code,
-      newPassword: password,
-    });
-
-    logger.debug('Confirm reset password response', response);
-  }
-
-  async function updatePassword(oldPassword: string, newPassword: string): Promise<void> {
-    logger.debug('Updating password...');
-
-    const response = await updatePasswordAmplify({
-      oldPassword,
-      newPassword,
-    });
-
-    logger.debug('Update password response', response);
+      return false;
+    }
   }
 
   async function signOut(): Promise<void> {
@@ -227,9 +223,6 @@ export function AuthProvider({ children }: { children: ReactNode }): ReactNode {
         id: user.sub,
         username: user.email,
         email: user.email,
-        meta: {
-          name: user.name as string,
-        },
         accessToken: session.tokens?.accessToken.toString() as string,
         idToken: session.tokens?.idToken?.toString() as string,
       };
@@ -276,13 +269,8 @@ export function AuthProvider({ children }: { children: ReactNode }): ReactNode {
       hasInitialized,
       loading,
       getUser,
-      signIn,
-      confirmSignIn,
-      signUp,
-      confirmSignUp,
-      resetPassword,
-      confirmResetPassword,
-      updatePassword,
+      requestCode,
+      confirmCode,
       signOut,
     }),
     [loading, hasInitialized, lastUpdate]

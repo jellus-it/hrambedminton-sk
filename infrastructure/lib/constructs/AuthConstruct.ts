@@ -2,6 +2,7 @@ import * as cdk from 'aws-cdk-lib';
 import { Validations } from 'aws-cdk-lib';
 import * as cognito from 'aws-cdk-lib/aws-cognito';
 import * as dynamodb from 'aws-cdk-lib/aws-dynamodb';
+import * as iam from 'aws-cdk-lib/aws-iam';
 import * as lambda from 'aws-cdk-lib/aws-lambda';
 import * as lambdaNodejs from 'aws-cdk-lib/aws-lambda-nodejs';
 import * as logs from 'aws-cdk-lib/aws-logs';
@@ -10,10 +11,18 @@ import * as path from 'path';
 import { Construct } from 'constructs';
 import { getSuffix } from '../utils';
 import { tableIndexesNagFindingId } from './DatabaseConstruct';
+import { EmailConstruct } from './EmailConstruct';
+
+const CODE_EMAIL_SUBJECT = 'Váš prihlasovací kód do HramBedminton.sk';
+const CODE_EMAIL_BODY =
+  '<p>Váš prihlasovací kód do HramBedminton.sk je <strong>{####}</strong>.</p>' +
+  '<p>Ak ste sa neprihlasovali, tento e-mail ignorujte a kód nikomu neposielajte.</p>';
 
 export interface AuthConstructProps {
   table: dynamodb.Table;
   eventBus: events.EventBus;
+  /** Sender of the emails with sign-up and sign-in codes */
+  email: EmailConstruct;
 }
 
 export class AuthConstruct extends Construct {
@@ -27,6 +36,15 @@ export class AuthConstruct extends Construct {
     this.userPool = new cognito.UserPool(this, 'HramBedmintonUserPool', {
       userPoolName: `HBUserPool-${getSuffix(this)}`,
       selfSignUpEnabled: true,
+      // Email codes (EMAIL_OTP) need at least Essentials
+      featurePlan: cognito.FeaturePlan.ESSENTIALS,
+      signInPolicy: {
+        allowedFirstAuthFactors: {
+          // Cognito does not allow turning passwords off, but the webapp does not offer them
+          password: true,
+          emailOtp: true,
+        },
+      },
       signInAliases: {
         email: true,
         username: false,
@@ -39,15 +57,27 @@ export class AuthConstruct extends Construct {
           required: true,
           mutable: true,
         },
+        // Required attributes cannot be changed on an existing pool. The webapp sends the email as a placeholder,
+        // the real name is stored only in DynamoDB (Mutation.updateMe).
         fullname: {
           required: true,
           mutable: true,
         },
       },
-      mfa: cognito.Mfa.OPTIONAL,
-      mfaSecondFactor: {
-        sms: false,
-        otp: true,
+      // Users with MFA cannot sign in with an email code
+      mfa: cognito.Mfa.OFF,
+      // Email codes cannot be sent with the default Cognito sender, only through SES
+      email: cognito.UserPoolEmail.withSES({
+        fromEmail: props.email.fromAddress,
+        fromName: props.email.fromName,
+        sesRegion: cdk.Stack.of(this).region,
+        sesVerifiedDomain: props.email.domainName,
+      }),
+      // Email with the first code, when the account is created
+      userVerification: {
+        emailStyle: cognito.VerificationEmailStyle.CODE,
+        emailSubject: CODE_EMAIL_SUBJECT,
+        emailBody: CODE_EMAIL_BODY,
       },
       passwordPolicy: {
         minLength: 8,
@@ -60,6 +90,14 @@ export class AuthConstruct extends Construct {
       accountRecovery: cognito.AccountRecovery.EMAIL_ONLY,
       removalPolicy: cdk.RemovalPolicy.RETAIN,
     });
+
+    // Cognito checks the SES identity when the pool is updated
+    this.userPool.node.addDependency(props.email.emailIdentity);
+
+    // Email with the code for every later sign-in, not supported by the L2 construct
+    const cfnUserPool = this.userPool.node.defaultChild as cognito.CfnUserPool;
+    cfnUserPool.emailAuthenticationSubject = CODE_EMAIL_SUBJECT;
+    cfnUserPool.emailAuthenticationMessage = CODE_EMAIL_BODY;
 
     const postConfirmationLambda = new lambdaNodejs.NodejsFunction(this, 'PostConfirmationLambda', {
       functionName: `HBPostConfirmation-${getSuffix(this)}`,
@@ -81,7 +119,7 @@ export class AuthConstruct extends Construct {
       }),
     });
 
-    props.table.grantWriteData(postConfirmationLambda);
+    props.table.grantReadWriteData(postConfirmationLambda);
     props.eventBus.grantPutEventsTo(postConfirmationLambda);
 
     Validations.of(postConfirmationLambda).acknowledge({
@@ -90,7 +128,7 @@ export class AuthConstruct extends Construct {
     });
     Validations.of(postConfirmationLambda).acknowledge({
       id: tableIndexesNagFindingId(props.table),
-      reason: 'Added by table.grantWriteData() for the indexes of this table only.',
+      reason: 'Added by table.grantReadWriteData() for the indexes of this table only.',
     });
     Validations.of(this.userPool).acknowledge({
       id: 'AwsSolutions-COG8',
@@ -99,16 +137,28 @@ export class AuthConstruct extends Construct {
     });
     Validations.of(this.userPool).acknowledge({
       id: 'AwsSolutions-COG2',
-      reason: 'MFA (TOTP) is optional on purpose: required MFA is too much friction for a casual sports app.',
+      reason: 'Users sign in with a one-time code sent by email, which Cognito does not support together with MFA.',
     });
 
     this.userPool.addTrigger(cognito.UserPoolOperation.POST_CONFIRMATION, postConfirmationLambda);
+    // Invited users have no sign-up, and an account can be confirmed by a sign-in code. Neither runs post confirmation.
+    this.userPool.addTrigger(cognito.UserPoolOperation.POST_AUTHENTICATION, postConfirmationLambda);
+
+    // A separate policy, because in the default one the Lambda would depend on the pool and the pool on the Lambda
+    new iam.Policy(this, 'PostConfirmationUserPoolPolicy', {
+      statements: [
+        new iam.PolicyStatement({
+          actions: ['cognito-idp:AdminSetUserPassword'],
+          resources: [this.userPool.userPoolArn],
+        }),
+      ],
+    }).attachToRole(postConfirmationLambda.role as iam.IRole);
 
     this.userPoolClient = this.userPool.addClient('HBUserPoolClient', {
       userPoolClientName: `HBWebApp-${getSuffix(this)}`,
       authFlows: {
-        userPassword: true,
-        userSrp: true,
+        // Choice-based sign-in (USER_AUTH), the only flow with email codes
+        user: true,
       },
       generateSecret: false,
       preventUserExistenceErrors: true,

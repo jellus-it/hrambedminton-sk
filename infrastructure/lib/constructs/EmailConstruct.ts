@@ -17,7 +17,7 @@ export interface EmailConfig {
 }
 
 /**
- * Amazon SES setup shared by everything that sends emails (notifications, and later Cognito auth emails).
+ * Amazon SES setup shared by everything that sends emails (notifications and Cognito sign-in codes).
  */
 export class EmailConstruct extends Construct {
   public readonly emailIdentity: ses.EmailIdentity;

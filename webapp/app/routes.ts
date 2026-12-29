@@ -6,7 +6,6 @@ export default [
   ...prefix(ROUTES.sk.prefix, [
     index('routes/Home.tsx', { id: 'sk-home-index' }),
     route(ROUTES.sk.signIn, 'routes/SignIn.tsx', { id: 'sk-sign-in' }),
-    route(ROUTES.sk.signUp, 'routes/SignUp.tsx', { id: 'sk-sign-up' }),
     route(ROUTES.sk.profile, 'routes/Profile.tsx', { id: 'sk-profile' }),
     route(ROUTES.sk.match, 'routes/Match.tsx', { id: 'sk-match' }),
     route(ROUTES.sk.invitation, 'routes/Invitation.tsx', { id: 'sk-invitation' }),

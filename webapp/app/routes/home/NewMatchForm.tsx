@@ -428,12 +428,8 @@ export default function NewMatchForm({ user }: { user: User | null }) {
                 Zápas môžu vytvoriť iba prihlásení používatelia.{' '}
                 <RouterLink to={`/${ROUTES.sk.prefix}${ROUTES.sk.signIn}`} className="underline font-medium">
                   Prihláste sa
-                </RouterLink>{' '}
-                alebo sa{' '}
-                <RouterLink to={`/${ROUTES.sk.prefix}${ROUTES.sk.signUp}`} className="underline font-medium">
-                  zaregistrujte
                 </RouterLink>
-                .
+                . Ak ešte nemáte účet, pri prihlásení sa vytvorí.
               </Alert.Description>
             </Alert.Content>
           </Alert>

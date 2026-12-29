@@ -20,7 +20,7 @@ const CREATE_EVENT_MUTATION = `
       areGuestsAllowed
       areUsersAllowed
       players {
-        email
+        name
         role
       }
     }
@@ -43,7 +43,7 @@ interface CreateEventResult {
     maxPlayers: number | null;
     areGuestsAllowed: boolean;
     areUsersAllowed: boolean;
-    players: { email: string; role: string }[];
+    players: { name: string; role: string }[];
   };
 }
 
@@ -119,7 +119,8 @@ export function registerCreateEventTool(server: McpServer, config: GraphQLConfig
           maxPlayers: event.maxPlayers,
           areGuestsAllowed: event.areGuestsAllowed,
           areUsersAllowed: event.areUsersAllowed,
-          invitedEmails: event.players.filter((player) => player.role === 'invited').map((player) => player.email),
+          // Masked email addresses, the API does not return the full ones
+          invitedPlayers: event.players.filter((player) => player.role === 'invited').map((player) => player.name),
         };
 
         return {

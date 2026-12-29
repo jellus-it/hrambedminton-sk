@@ -3,13 +3,13 @@ import { util } from '@aws-appsync/utils';
 /**
  * Creates an event owned by the signed-in user, who is added as the first confirmed player, and one
  * invitation (EventPlayer item with role invited, status pending) per invited email address.
- * Expects ctx.stash.event and ctx.stash.invitedEmails from the Mutation.createEvent resolver
- * and ctx.stash.user from getCurrentUser.
+ * Expects ctx.stash.event from the Mutation.createEvent resolver, ctx.stash.user from getCurrentUser
+ * and ctx.stash.invitedUsers from resolveInvitedUsers.
  */
 export function request(ctx) {
   const { event, user } = ctx.stash;
-  const ownerEmail = (user.email || '').toLowerCase();
-  const invitedEmails = (ctx.stash.invitedEmails || []).filter((email) => email !== ownerEmail);
+  // The owner is a player already, and a transaction cannot contain two items with the same key
+  const invitedUsers = (ctx.stash.invitedUsers || []).filter((invitedUser) => invitedUser.userId !== user.id);
 
   const eventAttributes = {
     GSI1PK: 'type#event',
@@ -40,21 +40,23 @@ export function request(ctx) {
     eventAttributes.maxPlayers = event.maxPlayers;
   }
 
-  const invitationItems = invitedEmails.map((email) => ({
+  const invitationItems = invitedUsers.map((invitedUser) => ({
     table: ctx.env.TABLE_NAME,
     operation: 'PutItem',
     key: util.dynamodb.toMapValues({
       PK: `event#${event.id}`,
-      SK: `invite#${email}`,
+      SK: `user#${invitedUser.userId}`,
     }),
     attributeValues: util.dynamodb.toMapValues({
       GSI1PK: 'type#eventPlayer',
       GSI1SK: `invitedAt#${event.createdAt}`,
-      // Same relation as guest players, so invitations can be found by email before the person signs up
-      GSI2PK: `email#${email}`,
-      GSI2SK: `event#${event.startsAt}#${event.id}`,
+      GSI2PK: `user#${invitedUser.userId}`,
+      // The relation changes to joined or declined with the answer (src/invitationResponse.ts)
+      GSI2SK: `invited#event#${event.startsAt}#${event.id}`,
       Type: 'EventPlayer',
-      email,
+      userId: invitedUser.userId,
+      // Where the invitation is sent, never returned by the API
+      email: invitedUser.email,
       role: 'invited',
       status: 'pending',
       invitedAt: event.createdAt,

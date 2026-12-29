@@ -5,8 +5,8 @@ enum EventType @aws_api_key @aws_cognito_user_pools {
 
 type Player @aws_api_key @aws_cognito_user_pools {
   id: ID!
+  "Masked email address (f***@example.com) for people who have not accepted the invitation or have no name yet. Full addresses are never returned."
   name: String!
-  email: AWSEmail!
   role: String!
   status: String!
   team: String
@@ -46,6 +46,8 @@ enum UserEventsFilter @aws_cognito_user_pools {
   OWNED
   "Events the user joined as a player, without the ones they own."
   JOINED
+  "Events the user is invited to and has not answered yet."
+  INVITED
 }
 
 type User @aws_cognito_user_pools {
@@ -54,7 +56,7 @@ type User @aws_cognito_user_pools {
   name: String!
   createdAt: AWSDateTime!
   """
-  Events the user owns or joined (see filter), sorted by start time, earliest first, with forward-only
+  Events the user owns, joined or is invited to (see filter), sorted by start time, earliest first, with forward-only
   Relay cursor pagination (first/after, 20 per page by default, at most 100). Without from, only upcoming
   events are returned. from and to are inclusive and compared with the event start (startsAt).
   Cursors are only valid for the filter they were returned for.
@@ -117,18 +119,23 @@ input CreateEventInput {
   invitedEmails: [AWSEmail!]
 }
 
+input UpdateMeInput {
+  "Name shown to other players, 1 to 100 characters."
+  name: String!
+}
+
 input AcceptInvitationInput {
   "Public event ID, as in the invitation link."
   eventId: ID!
-  "Token from the invitation link."
-  token: String!
+  "Token from the invitation link. Can be left out by the signed-in user who is invited."
+  token: String
 }
 
 input DeclineInvitationInput {
   "Public event ID, as in the invitation link."
   eventId: ID!
-  "Token from the invitation link."
-  token: String!
+  "Token from the invitation link. Can be left out by the signed-in user who is invited."
+  token: String
 }
 
 input AddGuestPlayerInput {
@@ -159,18 +166,21 @@ type Query {
 }
 
 type Mutation {
+  "Updates the signed-in user. A new name is shown in all their matches."
+  updateMe(input: UpdateMeInput!): User! @aws_cognito_user_pools
   """
   Creates an event owned by the signed-in user, who joins it as the first confirmed player, and invites the
   people from invitedEmails.
   """
   createEvent(input: CreateEventInput!): Event! @aws_cognito_user_pools
   """
-  Accepts an invitation with the token from the invitation email, no sign-in needed. The invited person becomes
+  Accepts an invitation, either with the token from the invitation email (no sign-in needed), or as the signed-in
+  user who is invited. The invited person becomes
   a confirmed player. Works until the match starts, also after declining. Fails when the match is full.
   """
   acceptInvitation(input: AcceptInvitationInput!): Player! @aws_api_key @aws_cognito_user_pools
   """
-  Declines an invitation with the token from the invitation email, no sign-in needed. Works until the match
+  Declines an invitation, authorized the same way as acceptInvitation. Works until the match
   starts, also after accepting.
   """
   declineInvitation(input: DeclineInvitationInput!): Player! @aws_api_key @aws_cognito_user_pools

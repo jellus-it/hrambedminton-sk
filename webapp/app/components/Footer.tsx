@@ -41,10 +41,10 @@ export default function Footer() {
                 <li className="mb-4">
                   <Link
                     className="nav-link text-light"
-                    to={`${routePrefix}${routes.signUp}`}
-                    data-tracking-id="footer_link_register_click"
+                    to={`${routePrefix}${routes.signIn}`}
+                    data-tracking-id="footer_link_sign_in_click"
                   >
-                    {t('register')}
+                    {t('signIn')}
                   </Link>
                 </li>
                 <li className="mb-4">

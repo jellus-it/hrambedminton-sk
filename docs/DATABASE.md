@@ -10,17 +10,18 @@
 
 | PK | SK | GSI1PK | GSI1SK | GSI2PK | GSI2SK | team | Attributes |
 | -- | -- | ------ | ------ | ------ | ------ | ---- | ---------- |
-| user#<user ID> | user#<user ID> | type#user | createdAt#<createdAt> | - | - | - | id, email, name, createdAt |
+| user#<user ID> | user#<user ID> | type#user | email#<email> | - | - | - | id, email, name, status, createdAt |
 | event#<event ID> | event#<event ID> | type#event | startsAt#<startsAt>#<event ID> | owner#<user ID> | startsAt#<startsAt> | - | name, description, place, date, time, timeZone, startsAt, maxPlayers?, areGuestsAllowed, areUsersAllowed |
 | event#<event ID> | user#<user ID> | type#eventPlayer | joinedAt#<joinedAt> | user#<user ID> | owner#event#<startsAt>#<event ID> or joined#event#<startsAt>#<event ID> | A | role, status, joinedAt |
 | event#<event ID> | guest#<guest ID> | type#eventPlayer | joinedAt#<joinedAt> | email#<email> | event#<startsAt>#<event ID> | B | role, status, joinedAt |
-| event#<event ID> | invite#<email> | type#eventPlayer | invitedAt#<invitedAt> | email#<email> | event#<startsAt>#<event ID> | - | email, role, status, invitedAt, invitedBy, acceptTokenHash, acceptTokenCreatedAt, respondedAt?, joinedAt? |
+| event#<event ID> | user#<user ID> (invited) | type#eventPlayer | invitedAt#<invitedAt> | user#<user ID> | invited#event#<startsAt>#<event ID>, joined#… or declined#… | - | userId, email, role, status, invitedAt, invitedBy, acceptTokenHash, acceptTokenCreatedAt, respondedAt?, joinedAt? |
 | user#<user ID> | event#<event ID> | - | - | - | - | - | role, status |
 
 ### Indexes
 
-* `GSI1` - all items of one entity type, sorted by date. Used for listing (the `events` query, admin).
-  * `type#user` sorted by `createdAt#<createdAt>`
+* `GSI1` - all items of one entity type, sorted by date (users by email). Used for listing (the `events` query, admin).
+  * `type#user` sorted by `email#<email>` (lowercase), used to find a user by email. The index does not guarantee
+    that the address is unique, Cognito does.
   * `type#event` sorted by `startsAt#<startsAt>#<event ID>` (unique, used as the cursor of the `events` query)
   * `type#eventPlayer` sorted by `joinedAt#<joinedAt>`, invitations by `invitedAt#<invitedAt>`
   
@@ -29,8 +30,9 @@
   * `owner#<id>` - Event items of an owner
   * `user#<id>` - EventPlayer items of a registered user. The sort key starts with the relation:
     `owner#event#<startsAt>#<event ID>` for events the user created, `joined#event#<startsAt>#<event ID>` for
-    events they joined. Used by `me { events(filter: OWNED | JOINED) }`, one exact range query per filter.
-  * `email#<email>` - EventPlayer items of a guest, and invitations sent to that address
+    events they joined, `invited#event#…` for unanswered and `declined#event#…` for declined invitations.
+    Used by `me { events(filter: OWNED | JOINED | INVITED) }`, one exact range query per filter.
+  * `email#<email>` - EventPlayer items of a guest (and of invitations created before they had a user ID)
 
 ### Detailed Item Examples
 
@@ -41,11 +43,12 @@ User Item:
   "PK": "user#550e8400-e29b-41d4-a716-446655440000",
   "SK": "user#550e8400-e29b-41d4-a716-446655440000",
   "GSI1PK": "type#user",
-  "GSI1SK": "createdAt#2026-01-04T10:00:00.000Z",
+  "GSI1SK": "email#player@example.com",
   "Type": "User",
   "id": "550e8400-e29b-41d4-a716-446655440000",
   "email": "player@example.com",
   "name": "John Doe",
+  "status": "active",
   "createdAt": "2026-01-04T10:00:00Z"
 }
 ```
@@ -126,16 +129,17 @@ EventPlayer (invitation) Item:
 ```json
 {
   "PK": "event#a1b2c3d4-e5f6-7890-abcd-ef1234567890",
-  "SK": "invite#friend@example.com",
+  "SK": "user#c3d4e5f6-a7b8-9012-cdef-345678901234",
   "GSI1PK": "type#eventPlayer",
   "GSI1SK": "invitedAt#2026-01-04T10:00:00.000Z",
-  "GSI2PK": "email#friend@example.com",
-  "GSI2SK": "event#2026-01-15T17:00:00.000Z#a1b2c3d4-e5f6-7890-abcd-ef1234567890",
+  "GSI2PK": "user#c3d4e5f6-a7b8-9012-cdef-345678901234",
+  "GSI2SK": "invited#event#2026-01-15T17:00:00.000Z#a1b2c3d4-e5f6-7890-abcd-ef1234567890",
   "Type": "EventPlayer",
   "role": "invited",
   "status": "pending",
   "invitedAt": "2026-01-04T10:00:00.000Z",
   "invitedBy": "550e8400-e29b-41d4-a716-446655440000",
+  "userId": "c3d4e5f6-a7b8-9012-cdef-345678901234",
   "email": "friend@example.com",
   "acceptTokenHash": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08",
   "acceptTokenCreatedAt": "2026-01-04T10:00:02.000Z"
@@ -143,8 +147,17 @@ EventPlayer (invitation) Item:
 ```
 
 Invitations are created by `createEvent` from `invitedEmails`, one per address (lowercased, without duplicates and
-without the owner's address). They have no name, user ID or team until the invitation is accepted. Like every new
+without the owner's address). They always reference a user: for an unknown address, `createEvent`
+first creates a Cognito user and a User item with status `invited` (see `USER_MANAGEMENT.md`). Like every new
 EventPlayer item, each one triggers an invitation email (DynamoDB stream → EventBridge Pipe → event bus → Lambda).
+
+Events are public, so the API never returns the players' email addresses. For an unanswered or
+declined invitation it returns a masked address (`f***@example.com`) as the name and no user ID, also when the person is
+registered: otherwise anyone could find out who an address belongs to by inviting it. Confirmed players are shown with
+the current name from their User item.
+
+Older invitations have `SK: invite#<email>` and no user ID. Their links still work, but they are not in anyone's list of
+matches.
 
 #### Accept token
 
@@ -158,7 +171,8 @@ stream, the event bus or the dead-letter queue.
 * No token is created when the invitation is no longer pending.
 * `acceptInvitation` and `declineInvitation` (Lambda resolver `src/invitationResponse.ts`, because AppSync JS
   resolvers cannot hash) query the event partition, find the invite whose `acceptTokenHash` matches the hash of the
-  token (`isAcceptTokenValid`) and update it:
+  token (`isAcceptTokenValid`), or without a token the invite of the signed-in user, and update it. The relation in
+  `GSI2SK` changes too, which moves the match to another list of the user:
   * accept: `status = confirmed`, `joinedAt` and `respondedAt` set to now. Rejected when `maxPlayers` is set and
     that many players are already confirmed.
   * decline: `status = declined`, `respondedAt` set to now, `joinedAt` removed.

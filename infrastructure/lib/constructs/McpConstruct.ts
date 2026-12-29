@@ -104,7 +104,8 @@ export class McpConstruct extends Construct {
     this.mcpClient = props.userPool.addClient('HBMcpClient', {
       userPoolClientName: `HBMcp-${getSuffix(this)}`,
       generateSecret: false,
-      authFlows: {},
+      // Lets the hosted sign-in page offer email codes
+      authFlows: { user: true },
       oAuth: {
         flows: {
           authorizationCodeGrant: true,

@@ -34,7 +34,8 @@ export class DatabaseConstruct extends Construct {
       stream: dynamodb.StreamViewType.NEW_IMAGE,
     });
 
-    // All items of one entity type (type#user, type#event, type#eventPlayer), sorted by date. Used for listing.
+    // All items of one entity type (type#user, type#event, type#eventPlayer), sorted by date,
+    // users by email address. Used for listing, and for finding a user by email.
     this.table.addGlobalSecondaryIndex({
       indexName: 'GSI1',
       partitionKey: {
